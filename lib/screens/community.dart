@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
-import '../data.dart';
-import '../theme.dart';
+import 'package:provider/provider.dart';
+import '../providers/auth_provider.dart';
+import '../providers/community_provider.dart';
+import '../providers/feed_provider.dart';
+import '../services/share.dart';
 import '../widgets.dart';
 import 'campaign.dart';
 
@@ -21,9 +24,18 @@ class CommunityPage extends StatefulWidget {
 
 class _CommunityPageState extends State<CommunityPage> {
   int _filter = 0;
-  String _city = 'Ghaziabad, UP';
+  String _city = 'Ghaziabad';
   String _query = '';
-  int _unreadNotifs = 2;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _city = context.read<AuthProvider>().selectedCity;
+      context.read<FeedProvider>().loadFeed();
+      context.read<CommunityProvider>().loadAll(city: _city);
+    });
+  }
 
   static const _masjidAvatar =
       'https://images.unsplash.com/photo-1584551246679-0daf3d275d0f?auto=format&fit=crop&w=300&q=80';
@@ -144,8 +156,11 @@ class _CommunityPageState extends State<CommunityPage> {
 
   @override
   Widget build(BuildContext context) {
+    final fp = context.watch<FeedProvider>();
+    final auth = context.watch<AuthProvider>();
+    final unreadNotifs = auth.unreadCount;
     final chips = ['All Posts', 'My City', 'Masjid', 'Donations', 'Education'];
-    final filtered = posts.where((p) {
+    final filtered = fp.posts.where((p) {
       if (_query.isNotEmpty) {
         final q = _query.toLowerCase();
         final match =
@@ -254,7 +269,7 @@ class _CommunityPageState extends State<CommunityPage> {
                           child: IconButton(
                             visualDensity: VisualDensity.compact,
                             onPressed: () {
-                              setState(() => _unreadNotifs = 0);
+                              auth.markAllNotificationsRead();
                               toast(context, 'Notifications marked as read');
                             },
                             icon: const Icon(
@@ -264,7 +279,7 @@ class _CommunityPageState extends State<CommunityPage> {
                             ),
                           ),
                         ),
-                        if (_unreadNotifs > 0)
+                        if (unreadNotifs > 0)
                           Positioned(
                             right: 2,
                             top: 2,
@@ -283,7 +298,7 @@ class _CommunityPageState extends State<CommunityPage> {
                                 minHeight: 16,
                               ),
                               child: Text(
-                                '$_unreadNotifs',
+                                '$unreadNotifs',
                                 textAlign: TextAlign.center,
                                 style: const TextStyle(
                                   color: Colors.white,
@@ -1089,7 +1104,8 @@ class _ReferenceCampaignCardState extends State<_ReferenceCampaignCard> {
               ),
               InkWell(
                 borderRadius: BorderRadius.circular(8),
-                onTap: () => toast(context, 'Link copied'),
+                onTap: () =>
+                    shareByTitle(context, widget.title, widget.body),
                 child: const Padding(
                   padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                   child: Row(

@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
-import '../theme.dart';
+import 'package:provider/provider.dart';
+import '../models/masjid_model.dart';
+import '../providers/auth_provider.dart';
+import '../providers/home_provider.dart';
+import '../providers/masjid_provider.dart';
+import 'community.dart';
+import 'donate.dart';
 import 'home.dart';
 import 'masjids.dart';
-import 'community.dart';
 import 'more.dart';
-import 'donate.dart';
-import '../data.dart';
 
 const Color _kBrandGreen = Color(0xFF0E6B3A);
 const Color _kBrandDark = Color(0xFF084B28);
@@ -29,11 +32,35 @@ class ShellState extends State<Shell> {
   void goTo(int i) => setState(() => _i = i);
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<HomeProvider>().load();
+      context.read<MasjidProvider>().fetchMasjids();
+      context.read<AuthProvider>().loadNotifications();
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final home = context.watch<HomeProvider>();
+    final masjidProv = context.watch<MasjidProvider>();
+    final MasjidModel activeMasjid =
+        home.primaryMasjid ??
+        (masjidProv.masjids.isNotEmpty
+            ? masjidProv.masjids.first
+            : MasjidModel(
+                id: '0',
+                name: 'Select Masjid',
+                area: 'Nearby',
+                city: context.watch<AuthProvider>().selectedCity,
+                about: 'Find and support your nearby masjid.',
+              ));
+
     final pages = [
       HomePage(onTab: goTo),
       const MasjidsPage(),
-      DonateTab(masjid: masjids.first),
+      DonateTab(masjid: activeMasjid),
       const CommunityPage(),
       const MorePage(tab: true),
     ];

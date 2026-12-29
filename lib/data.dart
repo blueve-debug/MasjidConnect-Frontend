@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
 class Masjid {
-  final String id, name, area, city, about;
+  final String id, name, area, city, about, address;
   final bool verified;
   final int committee, established, capacity;
+  final double lat, lng, distanceKm;
   final String? imageUrl;
   int supporters, followers;
   bool following;
@@ -14,17 +15,22 @@ class Masjid {
     required this.area,
     required this.city,
     required this.about,
+    this.address = '',
     this.verified = true,
     this.supporters = 0,
     this.followers = 0,
     this.committee = 0,
     this.established = 2000,
     this.capacity = 1000,
+    this.lat = 28.6692,
+    this.lng = 77.4538,
+    this.distanceKm = 1.2,
     this.following = false,
     this.imageUrl,
   });
 
   String get location => '$area, $city';
+  String get fullAddress => address.isNotEmpty ? address : '$name, $area, $city';
 }
 
 class Person {
@@ -78,6 +84,7 @@ final List<Masjid> masjids = [
     name: 'Jama Masjid',
     area: 'Santoshi Vihar',
     city: 'Ghaziabad, Uttar Pradesh',
+    address: 'Plot 14, Main Road, Santoshi Vihar, Ghaziabad, UP 201001',
     about:
         'A community masjid serving the people of Santoshi Vihar with daily prayers, Jumma, Islamic education and welfare activities for the local community.',
     supporters: 2845,
@@ -85,6 +92,9 @@ final List<Masjid> masjids = [
     committee: 18,
     established: 2008,
     capacity: 1200,
+    lat: 28.6692,
+    lng: 77.4538,
+    distanceKm: 0.8,
     following: true,
     imageUrl: kMasjidImg1,
   ),
@@ -93,6 +103,7 @@ final List<Masjid> masjids = [
     name: 'Noor Masjid',
     area: 'Indrapuram',
     city: 'Ghaziabad, Uttar Pradesh',
+    address: 'Shakti Khand 2, Indirapuram, Ghaziabad, UP 201014',
     about:
         'A welcoming masjid with a madrasa for children and weekly Islamic lectures.',
     supporters: 1320,
@@ -100,6 +111,9 @@ final List<Masjid> masjids = [
     committee: 9,
     established: 2012,
     capacity: 800,
+    lat: 28.6415,
+    lng: 77.3714,
+    distanceKm: 2.4,
     imageUrl: kMasjidImg2,
   ),
   Masjid(
@@ -107,6 +121,7 @@ final List<Masjid> masjids = [
     name: 'Madni Masjid',
     area: 'Raj Nagar',
     city: 'Ghaziabad, Uttar Pradesh',
+    address: 'Sector 10, Raj Nagar, Ghaziabad, UP 201002',
     about:
         'Serving Raj Nagar with five daily prayers and community welfare programs.',
     supporters: 980,
@@ -114,6 +129,9 @@ final List<Masjid> masjids = [
     committee: 7,
     established: 1998,
     capacity: 600,
+    lat: 28.6757,
+    lng: 77.4452,
+    distanceKm: 1.7,
     imageUrl: kMasjidImg3,
   ),
   Masjid(
@@ -121,12 +139,16 @@ final List<Masjid> masjids = [
     name: 'Masjid Noorani',
     area: 'Vaishali',
     city: 'Ghaziabad, Uttar Pradesh',
+    address: 'Sector 4, Vaishali, Ghaziabad, UP 201010',
     about: 'Active masjid with ongoing renovation and fundraising campaigns.',
     supporters: 640,
     followers: 1500,
     committee: 6,
     established: 2015,
     capacity: 500,
+    lat: 28.6486,
+    lng: 77.3397,
+    distanceKm: 3.9,
     imageUrl: kMasjidImg4,
   ),
 ];
@@ -144,24 +166,35 @@ const staff = [
 ];
 
 class Announcement {
+  final String id, masjidId;
   String title, body, date;
   bool important;
-  Announcement(this.title, this.body, this.date, {this.important = false});
+  Announcement(
+    this.title,
+    this.body,
+    this.date, {
+    this.important = false,
+    this.masjidId = '1',
+    String? id,
+  }) : id = id ?? 'a${DateTime.now().millisecondsSinceEpoch}';
 }
 
 final List<Announcement> announcements = [
   Announcement(
+    id: 'a1',
     'Namaz Timing Change',
     'From 25 Nov, Isha Namaz at 7:15 PM (Winter Timing)',
     '24 Nov, 10:30 AM',
     important: true,
   ),
   Announcement(
+    id: 'a2',
     'Jumma Bayan',
     'This Friday: Special Bayan by Maulana Rashid Sahab',
     '23 Nov, 06:00 PM',
   ),
   Announcement(
+    id: 'a3',
     'Masjid Maintenance Fund',
     'Support for flooring and electrical work.',
     '20 Nov, 11:20 AM',
@@ -414,5 +447,180 @@ const duas = [
     'بِاسْمِكَ اللَّهُمَّ أَمُوتُ وَأَحْيَا',
     'Bismika Allahumma amutu wa ahya',
     'In Your name, O Allah, I die and I live.',
+  ),
+];
+
+class JummaUpdate {
+  final String id, masjidId;
+  String khutbah, jamaat, topic, speaker;
+  JummaUpdate({
+    required this.id,
+    required this.masjidId,
+    required this.khutbah,
+    required this.jamaat,
+    required this.topic,
+    required this.speaker,
+  });
+}
+
+final List<JummaUpdate> jummaUpdates = [
+  JummaUpdate(
+    id: 'j1',
+    masjidId: '1',
+    khutbah: '1:00 PM',
+    jamaat: '1:30 PM',
+    topic: 'Rights of Neighbours',
+    speaker: 'Maulana Rashid Sahab',
+  ),
+];
+
+class Reel {
+  final String id, masjidId, caption, imageUrl, videoUrl;
+  int likes;
+  bool liked;
+  Reel({
+    required this.id,
+    required this.masjidId,
+    required this.caption,
+    required this.imageUrl,
+    this.videoUrl = '',
+    this.likes = 0,
+    this.liked = false,
+  });
+}
+
+/// videoUrl mein apni .mp4 (https) link daalein; khali ho to photo dikhegi.
+final List<Reel> reels = [
+  Reel(id: 'r1', masjidId: '1', caption: 'Jumma Mubarak', imageUrl: kMasjidImg1, likes: 120),
+  Reel(id: 'r2', masjidId: '2', caption: 'Madrasa classes', imageUrl: kMasjidImg2, likes: 85),
+  Reel(id: 'r3', masjidId: '4', caption: 'Renovation progress', imageUrl: kMasjidImg4, likes: 64),
+];
+
+T? _find<T>(Iterable<T> list, bool Function(T) test) {
+  for (final e in list) {
+    if (test(e)) return e;
+  }
+  return null;
+}
+
+Masjid? masjidById(String? id) => _find(masjids, (m) => m.id == id);
+Announcement? announcementById(String? id) =>
+    _find(announcements, (a) => a.id == id);
+JummaUpdate? jummaById(String? id) => _find(jummaUpdates, (j) => j.id == id);
+Post? postById(String? id) => _find(posts, (p) => p.id == id);
+
+class FridayCollection {
+  final String month, dateLabel, note;
+  int amount, contributors;
+  FridayCollection({
+    required this.month,
+    required this.dateLabel,
+    required this.amount,
+    required this.contributors,
+    this.note = 'Jumu\'ah Chanda Box + UPI',
+  });
+}
+
+final List<FridayCollection> fridayCollections = [
+  FridayCollection(month: 'December 2026', dateLabel: '04 Dec (1st Friday)', amount: 42500, contributors: 148),
+  FridayCollection(month: 'December 2026', dateLabel: '11 Dec (2nd Friday)', amount: 48200, contributors: 165),
+  FridayCollection(month: 'December 2026', dateLabel: '18 Dec (3rd Friday)', amount: 45800, contributors: 152),
+  FridayCollection(month: 'December 2026', dateLabel: '25 Dec (4th Friday)', amount: 54000, contributors: 184),
+  FridayCollection(month: 'November 2026', dateLabel: '06 Nov (1st Friday)', amount: 39400, contributors: 132),
+  FridayCollection(month: 'November 2026', dateLabel: '13 Nov (2nd Friday)', amount: 41000, contributors: 140),
+  FridayCollection(month: 'November 2026', dateLabel: '20 Nov (3rd Friday)', amount: 43600, contributors: 150),
+  FridayCollection(month: 'November 2026', dateLabel: '27 Nov (4th Friday)', amount: 44800, contributors: 158),
+];
+
+class Madrasa {
+  final String id, name, area, city, address, courses, timings, imageUrl;
+  final int students;
+  final bool verified, girlsSection;
+  final double lat, lng, distanceKm;
+  final String masjidId;
+
+  const Madrasa({
+    required this.id,
+    required this.name,
+    required this.area,
+    required this.city,
+    required this.address,
+    required this.courses,
+    required this.timings,
+    required this.students,
+    required this.masjidId,
+    this.verified = true,
+    this.girlsSection = false,
+    this.lat = 28.6692,
+    this.lng = 77.4538,
+    this.distanceKm = 1.0,
+    this.imageUrl = kMasjidImg2,
+  });
+
+  String get location => '$area, $city';
+}
+
+final List<Madrasa> madrasas = [
+  const Madrasa(
+    id: 'md1',
+    name: 'Madrasa Darul Uloom Santoshi Vihar',
+    area: 'Santoshi Vihar',
+    city: 'Ghaziabad, UP',
+    address: 'Near Jama Masjid, Main Road, Santoshi Vihar, Ghaziabad',
+    courses: 'Hifz, Nazra Quran, Diniyat, Arabic',
+    timings: '7:00 AM – 1:00 PM',
+    students: 185,
+    masjidId: '1',
+    lat: 28.6694,
+    lng: 77.4540,
+    distanceKm: 0.8,
+    imageUrl: kMasjidImg1,
+  ),
+  const Madrasa(
+    id: 'md2',
+    name: 'Madrasa Noor-ul-Islam',
+    area: 'Indirapuram',
+    city: 'Ghaziabad, UP',
+    address: 'Shakti Khand 2, Indirapuram, Ghaziabad',
+    courses: 'Nazra, Tajweed, Islamic Studies',
+    timings: '8:00 AM – 12:30 PM',
+    students: 140,
+    masjidId: '2',
+    girlsSection: true,
+    lat: 28.6415,
+    lng: 77.3714,
+    distanceKm: 2.4,
+    imageUrl: kMasjidImg2,
+  ),
+  const Madrasa(
+    id: 'md3',
+    name: 'Madrasa Faizan-e-Madina',
+    area: 'Raj Nagar',
+    city: 'Ghaziabad, UP',
+    address: 'Sector 10, Raj Nagar, Ghaziabad',
+    courses: 'Hifz-ul-Quran, Urdu, Evening Maktab',
+    timings: '4:00 PM – 6:30 PM',
+    students: 110,
+    masjidId: '3',
+    lat: 28.6757,
+    lng: 77.4452,
+    distanceKm: 1.7,
+    imageUrl: kMasjidImg3,
+  ),
+  const Madrasa(
+    id: 'md4',
+    name: 'Jamia Ayesha Lil-Banat (Girls)',
+    area: 'Vaishali',
+    city: 'Ghaziabad, UP',
+    address: 'Sector 4, Vaishali, Ghaziabad',
+    courses: 'Alimah, Hifz, Tajweed for Girls',
+    timings: '8:30 AM – 1:30 PM',
+    students: 160,
+    masjidId: '4',
+    girlsSection: true,
+    lat: 28.6486,
+    lng: 77.3397,
+    distanceKm: 3.9,
+    imageUrl: kMasjidImg4,
   ),
 ];

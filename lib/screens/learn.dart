@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../providers/learning_provider.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'extras.dart';
@@ -21,6 +23,14 @@ class LearnPage extends StatefulWidget {
 class _LearnPageState extends State<LearnPage> {
   int _t = 0;
   bool _enrolled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<LearningProvider>().loadAll();
+    });
+  }
 
   void _push(Widget w) =>
       Navigator.push(context, MaterialPageRoute(builder: (_) => w));

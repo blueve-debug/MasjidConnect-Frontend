@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../theme.dart';
+import '../core/session_store.dart';
 import '../widgets.dart';
 import 'auth.dart';
 
@@ -41,10 +41,14 @@ class _SplashScreenState extends State<SplashScreen> {
     ),
   ];
 
-  void _go() => Navigator.pushReplacement(
-    context,
-    MaterialPageRoute(builder: (_) => const AuthScreen()),
-  );
+  Future<void> _go() async {
+    await SessionStore.instance.setOnboardingDone(true);
+    if (!mounted) return;
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (_) => const AuthScreen()),
+    );
+  }
 
   @override
   void dispose() {

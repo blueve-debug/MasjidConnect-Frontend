@@ -1,6 +1,12 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import '../data.dart';
+import 'package:provider/provider.dart';
+import '../models/community_model.dart';
+import '../models/masjid_model.dart';
+import '../providers/auth_provider.dart';
+import '../providers/community_provider.dart';
+import '../providers/home_provider.dart';
+import '../providers/masjid_provider.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'masjids.dart';
@@ -9,6 +15,7 @@ import 'donate.dart';
 import 'community.dart';
 import 'more.dart';
 import 'learn.dart';
+import 'madrasas.dart';
 import 'profile.dart';
 
 const kImgHero =
@@ -102,14 +109,6 @@ class _HomePageState extends State<HomePage> {
   Timer? _timer;
   Timer? _tick;
   int _banner = 0;
-  int _unread = 2;
-  String _city = 'Santoshi Vihar, Ghaziabad';
-  static const _cities = [
-    'Santoshi Vihar, Ghaziabad',
-    'Indrapuram, Ghaziabad',
-    'Raj Nagar, Ghaziabad',
-    'Delhi',
-  ];
 
   @override
   void initState() {
@@ -126,6 +125,11 @@ class _HomePageState extends State<HomePage> {
       const Duration(seconds: 30),
       (_) => mounted ? setState(() {}) : null,
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<CommunityProvider>().loadAll(
+        city: context.read<AuthProvider>().selectedCity,
+      );
+    });
   }
 
   @override
@@ -141,7 +145,7 @@ class _HomePageState extends State<HomePage> {
         if (mounted) setState(() {});
       });
 
-  String _countdown(int idx) {
+  String _countdown(List<PrayerTimeItem> prayers, int idx) {
     final now = DateTime.now();
     var t = DateTime(
       now.year,
@@ -166,15 +170,38 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
-    final next = nextPrayerIndex();
-    final my = masjids.first;
+    final home = context.watch<HomeProvider>();
+    final auth = context.watch<AuthProvider>();
+    final community = context.watch<CommunityProvider>();
+    final prayers = home.prayerTimes;
+    final next = home.nextPrayerIndex();
+    final my =
+        home.primaryMasjid ??
+        MasjidModel(
+          id: '0',
+          name: 'Discover Masjids',
+          area: auth.selectedCity,
+          city: auth.selectedCity,
+          about: 'Find and follow nearby masjids in your city.',
+        );
+    final announcements = home.announcements;
+    final events = community.events;
 
     return Scaffold(
       backgroundColor: _kSurfaceBg,
-      body: ListView(
-        padding: EdgeInsets.zero,
-        children: [
-          _topHeader(),
+      body: RefreshIndicator(
+        color: _kBrandGreen,
+        onRefresh: () async {
+          await Future.wait([
+            home.load(city: auth.selectedCity),
+            community.loadAll(city: auth.selectedCity),
+            auth.loadNotifications(),
+          ]);
+        },
+        child: ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            _topHeader(auth, home),
           const SizedBox(height: 14),
           SizedBox(
             height: 172,
@@ -230,7 +257,7 @@ class _HomePageState extends State<HomePage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _nextPrayerCard(next),
+                _nextPrayerCard(prayers, next),
                 const SizedBox(height: 14),
                 _surfaceCard(
                   padding: const EdgeInsets.fromLTRB(10, 12, 10, 14),
@@ -331,7 +358,7 @@ class _HomePageState extends State<HomePage> {
                             Icons.school,
                             'Education\n(Madrasah)',
                             _kBrandGreen,
-                            () => _push(const LearnPage()),
+                            () => _push(const MadrasasPage()),
                           ),
                           _quickTile(
                             Icons.handshake,
@@ -352,34 +379,53 @@ class _HomePageState extends State<HomePage> {
                 ),
                 const SizedBox(height: 14),
                 _myMasjidCard(my),
+                const SizedBox(height: 14),
+                _madrasaSection(home.madrasas),
                 const SizedBox(height: 18),
                 _sectionHead(
                   'Latest Updates',
                   onAll: () => _push(const NotificationsPage()),
                 ),
                 const SizedBox(height: 8),
-                for (final a in announcements.take(2)) _updateTile(a),
+                if (announcements.isEmpty)
+                  _surfaceCard(
+                    child: const Text(
+                      'No recent announcements in your area.',
+                      style: TextStyle(color: Color(0xFF5D6A63)),
+                    ),
+                  )
+                else
+                  for (final a in announcements.take(2)) _updateTile(a),
                 const SizedBox(height: 10),
                 _sectionHead(
                   'Upcoming Events',
                   onAll: () => _push(const CommunityPage(initial: 2)),
                 ),
                 const SizedBox(height: 8),
-                SizedBox(
-                  height: 178,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: events.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 10),
-                    itemBuilder: (_, i) => _eventCard(events[i]),
+                if (events.isEmpty)
+                  _surfaceCard(
+                    child: const Text(
+                      'No upcoming events yet.',
+                      style: TextStyle(color: Color(0xFF5D6A63)),
+                    ),
+                  )
+                else
+                  SizedBox(
+                    height: 178,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: events.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 10),
+                      itemBuilder: (_, i) => _eventCard(events[i]),
+                    ),
                   ),
-                ),
                 const SizedBox(height: 16),
                 _supportBanner(my),
               ],
             ),
           ),
         ],
+      ),
       ),
     );
   }
@@ -452,7 +498,7 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _nextPrayerCard(int next) {
+  Widget _nextPrayerCard(List<PrayerTimeItem> prayers, int next) {
     final p = prayers[next];
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
@@ -528,7 +574,7 @@ class _HomePageState extends State<HomePage> {
                   style: TextStyle(fontSize: 10, color: Color(0xFF5D6A63)),
                 ),
                 Text(
-                  _countdown(next),
+                  _countdown(prayers, next),
                   style: const TextStyle(
                     fontSize: 14.5,
                     fontWeight: FontWeight.w900,
@@ -543,7 +589,114 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _myMasjidCard(Masjid my) {
+  Widget _madrasaSection(List<MasjidModel> madrasas) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _sectionHead(
+          'Madrasas & Search',
+          onAll: () => _push(const MadrasasPage()),
+        ),
+        const SizedBox(height: 8),
+        _surfaceCard(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            children: [
+              InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => _push(const MadrasasPage()),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF3F6F4),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: _kBorderMint),
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(Icons.search, color: _kBrandGreen, size: 19),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Search madrasa, area or course (Hifz, Nazra)...',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Color(0xFF7B8981),
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              for (final md in madrasas.take(2))
+                InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => _push(const MadrasasPage()),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: _kSoftMint,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(
+                            Icons.school,
+                            color: _kBrandGreen,
+                            size: 20,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                md.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13.5,
+                                ),
+                              ),
+                              Text(
+                                '${md.area} • ${md.city}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  color: Color(0xFF5D6A63),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          color: _kBrandGreen,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _myMasjidCard(MasjidModel my) {
     return _surfaceCard(
       padding: const EdgeInsets.all(10),
       child: InkWell(
@@ -682,7 +835,7 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _updateTile(Announcement a) {
+  Widget _updateTile(AnnouncementModel a) {
     return Container(
       margin: const EdgeInsets.only(bottom: 9),
       padding: const EdgeInsets.all(12),
@@ -750,7 +903,10 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _eventCard(EventItem e) {
+  Widget _eventCard(CommunityItemModel e) {
+    final dateStr = e.eventAt != null
+        ? '${e.eventAt!.day}/${e.eventAt!.month}/${e.eventAt!.year}'
+        : 'Upcoming';
     return Container(
       width: 230,
       decoration: BoxDecoration(
@@ -762,7 +918,7 @@ class _HomePageState extends State<HomePage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          NetImg(e.imageUrl ?? kImgMosque2, height: 82, width: 230),
+          NetImg(kImgMosque2, height: 82, width: 230),
           Padding(
             padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
             child: Column(
@@ -779,7 +935,7 @@ class _HomePageState extends State<HomePage> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  e.date,
+                  dateStr,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -798,19 +954,21 @@ class _HomePageState extends State<HomePage> {
                     const SizedBox(width: 2),
                     Expanded(
                       child: Text(
-                        e.place,
+                        e.city,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontSize: 11),
                       ),
                     ),
                     InkWell(
-                      onTap: () {
-                        setState(() => e.joined = !e.joined);
-                        toast(
-                          context,
-                          e.joined ? 'Joined ${e.title}' : 'Left ${e.title}',
-                        );
+                      onTap: () async {
+                        final ok = await context
+                            .read<CommunityProvider>()
+                            .toggleInterest(e);
+                        if (!mounted) return;
+                        if (ok) {
+                          toast(context, 'Joined ${e.title}');
+                        }
                       },
                       borderRadius: BorderRadius.circular(14),
                       child: Container(
@@ -819,16 +977,16 @@ class _HomePageState extends State<HomePage> {
                           vertical: 4,
                         ),
                         decoration: BoxDecoration(
-                          color: e.joined ? _kSoftMint : _kBrandGreen,
+                          color: e.interested ? _kSoftMint : _kBrandGreen,
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(color: _kBrandGreen),
                         ),
                         child: Text(
-                          e.joined ? 'Joined' : 'Join',
+                          e.interested ? 'Joined' : 'Join',
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w800,
-                            color: e.joined ? _kBrandGreen : Colors.white,
+                            color: e.interested ? _kBrandGreen : Colors.white,
                           ),
                         ),
                       ),
@@ -843,7 +1001,7 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _supportBanner(Masjid my) {
+  Widget _supportBanner(MasjidModel my) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -916,7 +1074,15 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _topHeader() {
+  Widget _topHeader(AuthProvider auth, HomeProvider home) {
+    final unread = auth.unreadCount;
+    final cityNames = <String>{
+      auth.selectedCity,
+      ...home.cities.map((c) => c.name),
+      'Ghaziabad',
+      'Delhi',
+      'Noida',
+    }.toList();
     return Container(
       decoration: const BoxDecoration(
         gradient: LinearGradient(
@@ -955,7 +1121,7 @@ class _HomePageState extends State<HomePage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Assalamu Alaikum 👋',
+                          'Assalamu Alaikum, ${auth.user?.name.split(' ').first ?? 'Guest'} 👋',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
@@ -991,7 +1157,7 @@ class _HomePageState extends State<HomePage> {
                         child: IconButton(
                           visualDensity: VisualDensity.compact,
                           onPressed: () {
-                            setState(() => _unread = 0);
+                            auth.markAllNotificationsRead();
                             _push(const NotificationsPage());
                           },
                           icon: const Icon(
@@ -1001,7 +1167,7 @@ class _HomePageState extends State<HomePage> {
                           ),
                         ),
                       ),
-                      if (_unread > 0)
+                      if (unread > 0)
                         Positioned(
                           right: 2,
                           top: 2,
@@ -1020,7 +1186,7 @@ class _HomePageState extends State<HomePage> {
                               ),
                             ),
                             child: Text(
-                              '$_unread',
+                              '$unread',
                               textAlign: TextAlign.center,
                               style: const TextStyle(
                                 color: Colors.white,
@@ -1072,14 +1238,14 @@ class _HomePageState extends State<HomePage> {
                     Expanded(
                       child: DropdownButtonHideUnderline(
                         child: DropdownButton<String>(
-                          value: _city,
+                          value: auth.selectedCity,
                           isDense: true,
                           isExpanded: true,
                           icon: const Icon(
                             Icons.keyboard_arrow_down,
                             color: Color(0xFF28312C),
                           ),
-                          items: _cities
+                          items: cityNames
                               .map(
                                 (c) => DropdownMenuItem(
                                   value: c,
@@ -1096,13 +1262,23 @@ class _HomePageState extends State<HomePage> {
                                 ),
                               )
                               .toList(),
-                          onChanged: (v) => setState(() => _city = v!),
+                          onChanged: (v) async {
+                            if (v == null) return;
+                            await auth.setCity(v);
+                            if (!mounted) return;
+                            await home.load(city: v);
+                            if (!mounted) return;
+                            await context.read<MasjidProvider>().fetchMasjids(
+                              city: v,
+                            );
+                          },
                         ),
                       ),
                     ),
                     InkWell(
                       borderRadius: BorderRadius.circular(20),
-                      onTap: () => toast(context, 'Location updated to $_city'),
+                      onTap: () =>
+                          toast(context, 'Location updated to ${auth.selectedCity}'),
                       child: Container(
                         padding: const EdgeInsets.all(6),
                         decoration: const BoxDecoration(
@@ -1309,10 +1485,12 @@ class _HomePageState extends State<HomePage> {
 
 class PrayerRow extends StatelessWidget {
   final int selected;
-  const PrayerRow({super.key, required this.selected});
+  final List<PrayerTimeItem>? items;
+  const PrayerRow({super.key, required this.selected, this.items});
 
   @override
   Widget build(BuildContext context) {
+    final prayers = items ?? context.watch<HomeProvider>().prayerTimes;
     return Row(
       children: [
         for (int i = 0; i < prayers.length; i++)
@@ -1394,12 +1572,45 @@ class NotificationsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final announcements = context.watch<HomeProvider>().announcements;
+    final notifications = context.watch<AuthProvider>().notifications;
     return Scaffold(
       backgroundColor: _kSurfaceBg,
       appBar: const GreenHeader(title: 'Notifications', back: true),
       body: ListView(
         padding: const EdgeInsets.all(14),
         children: [
+          if (notifications.isEmpty && announcements.isEmpty)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(32),
+                child: Text('No notifications yet'),
+              ),
+            ),
+          for (final n in notifications)
+            AppCard(
+              color: n.read ? Colors.white : const Color(0xFFEAF5EF),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.notifications_active, color: _kBrandGreen),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          n.title,
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(n.body, style: const TextStyle(fontSize: 13)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
           for (final a in announcements)
             AppCard(
               color: a.important ? const Color(0xFFFDECEC) : Colors.white,

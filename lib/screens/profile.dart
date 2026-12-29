@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
-import '../data.dart';
+import 'package:provider/provider.dart';
+import '../models/masjid_model.dart';
+import '../providers/auth_provider.dart';
+import '../providers/donation_provider.dart';
+import '../providers/home_provider.dart';
+import '../providers/masjid_provider.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'auth.dart';
@@ -15,20 +20,28 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> {
-  String _name = 'Shahrukh Khan';
-  String _phone = '+91 98765 43210';
-  String _email = 'shahrukh@email.com';
-  String _lang = 'English';
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<DonationProvider>().loadMyHistory();
+      context.read<AuthProvider>().loadFollowing();
+    });
+  }
 
   void _push(Widget w) => Navigator.push(
     context,
     MaterialPageRoute(builder: (_) => w),
-  ).then((_) => setState(() {}));
+  ).then((_) {
+    if (mounted) setState(() {});
+  });
 
   void _edit() {
-    final n = TextEditingController(text: _name);
-    final p = TextEditingController(text: _phone);
-    final e = TextEditingController(text: _email);
+    final auth = context.read<AuthProvider>();
+    final user = auth.user;
+    final n = TextEditingController(text: user?.name ?? '');
+    final e = TextEditingController(text: user?.email ?? '');
+    final c = TextEditingController(text: user?.city ?? auth.selectedCity);
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -53,24 +66,31 @@ class _ProfilePageState extends State<ProfilePage> {
             ),
             const SizedBox(height: 8),
             TextField(
-              controller: p,
-              decoration: const InputDecoration(labelText: 'Phone'),
+              controller: e,
+              decoration: const InputDecoration(labelText: 'Email'),
             ),
             const SizedBox(height: 8),
             TextField(
-              controller: e,
-              decoration: const InputDecoration(labelText: 'Email'),
+              controller: c,
+              decoration: const InputDecoration(labelText: 'City'),
             ),
             const SizedBox(height: 14),
             PrimaryButton(
               'Save',
-              onTap: () {
-                setState(() {
-                  _name = n.text.trim().isEmpty ? _name : n.text.trim();
-                  _phone = p.text;
-                  _email = e.text;
-                });
+              onTap: () async {
+                final ok = await auth.updateProfile(
+                  name: n.text.trim(),
+                  email: e.text.trim(),
+                  city: c.text.trim(),
+                );
+                if (!ctx.mounted) return;
                 Navigator.pop(ctx);
+                if (mounted) {
+                  toast(
+                    context,
+                    ok ? 'Profile updated' : (auth.error ?? 'Update failed'),
+                  );
+                }
               },
             ),
           ],
@@ -80,6 +100,7 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   void _language() {
+    final auth = context.read<AuthProvider>();
     showModalBottomSheet(
       context: context,
       builder: (ctx) => Column(
@@ -88,11 +109,11 @@ class _ProfilePageState extends State<ProfilePage> {
           for (final l in ['English', 'हिन्दी', 'اردو', 'العربية'])
             ListTile(
               title: Text(l),
-              trailing: _lang == l
+              trailing: auth.language == l
                   ? const Icon(Icons.check, color: kGreen)
                   : null,
               onTap: () {
-                setState(() => _lang = l);
+                auth.setLanguage(l);
                 Navigator.pop(ctx);
               },
             ),
@@ -103,8 +124,29 @@ class _ProfilePageState extends State<ProfilePage> {
 
   @override
   Widget build(BuildContext context) {
-    final following = masjids.where((m) => m.following).length;
-    final auto = autoPays.where((a) => a.active).length;
+    final auth = context.watch<AuthProvider>();
+    final dp = context.watch<DonationProvider>();
+    final mp = context.watch<MasjidProvider>();
+    final hp = context.watch<HomeProvider>();
+    final user = auth.user;
+    final name = user?.name ?? 'Guest User';
+    final phone = user?.phone ?? '';
+    final email = user?.email ?? 'Add email in Edit Profile';
+    final following = auth.followingMasjids.isNotEmpty
+        ? auth.followingMasjids.length
+        : mp.masjids.where((m) => m.following).length;
+    final auto = dp.autoPays.where((a) => a.active).length;
+    final primaryMasjid =
+        hp.primaryMasjid ??
+        (mp.masjids.isNotEmpty
+            ? mp.masjids.first
+            : MasjidModel(
+                id: '0',
+                name: 'MasjidConnect',
+                area: auth.selectedCity,
+                city: auth.selectedCity,
+                about: '',
+              ));
     return Scaffold(
       body: Column(
         children: [
@@ -174,7 +216,7 @@ class _ProfilePageState extends State<ProfilePage> {
                               children: [
                                 Flexible(
                                   child: Text(
-                                    _name,
+                                    name,
                                     style: const TextStyle(
                                       fontSize: 19,
                                       fontWeight: FontWeight.w800,
@@ -189,8 +231,9 @@ class _ProfilePageState extends State<ProfilePage> {
                                 ),
                               ],
                             ),
-                            Text(_phone, style: const TextStyle(fontSize: 13)),
-                            Text(_email, style: const TextStyle(fontSize: 13)),
+                            if (phone.isNotEmpty)
+                              Text(phone, style: const TextStyle(fontSize: 13)),
+                            Text(email, style: const TextStyle(fontSize: 13)),
                             const SizedBox(height: 6),
                             SizedBox(
                               height: 34,
@@ -211,8 +254,8 @@ class _ProfilePageState extends State<ProfilePage> {
                     _stat(Icons.mosque, '$following', 'Following\nMasjids'),
                     _stat(
                       Icons.favorite_border,
-                      '${masjids.where((m) => m.supporters > 0).length}',
-                      'Supporting\nMasjids',
+                      '${dp.myDonations.length}',
+                      'My\nDonations',
                     ),
                     _stat(Icons.autorenew, '$auto', 'Monthly\nAutoPay'),
                     _stat(Icons.menu_book, '3', 'Enrolled\nCourses'),
@@ -225,7 +268,7 @@ class _ProfilePageState extends State<ProfilePage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const SectionTitle(Icons.bar_chart, 'My Activity'),
-                      for (final d in myDonations.take(3))
+                      for (final d in dp.myDonations.take(3))
                         ListTile(
                           contentPadding: EdgeInsets.zero,
                           leading: const MosqueAvatar(size: 44),
@@ -245,7 +288,7 @@ class _ProfilePageState extends State<ProfilePage> {
                             color: kGreen,
                           ),
                         ),
-                      for (final a in autoPays)
+                      for (final a in dp.autoPays)
                         ListTile(
                           contentPadding: EdgeInsets.zero,
                           leading: const MosqueAvatar(size: 44),
@@ -257,12 +300,16 @@ class _ProfilePageState extends State<ProfilePage> {
                             ),
                           ),
                           subtitle: Text(
-                            '${inr(a.amount)} / Month (${a.active ? 'Active' : 'Paused'})',
+                            '${inr(a.amount)} / Month (${a.active ? 'Active' : 'Cancelled'})',
                           ),
                           trailing: Switch(
                             value: a.active,
                             activeColor: kGreen,
-                            onChanged: (v) => setState(() => a.active = v),
+                            onChanged: (v) async {
+                              if (!v) {
+                                await dp.cancelAutoPay(a.id);
+                              }
+                            },
                           ),
                         ),
                       const ListTile(
@@ -289,7 +336,7 @@ class _ProfilePageState extends State<ProfilePage> {
                         IconTile(
                           Icons.favorite_border,
                           'Donate\nNow',
-                          onTap: () => _push(DonatePage(masjid: masjids.first)),
+                          onTap: () => _push(DonatePage(masjid: primaryMasjid)),
                         ),
                         IconTile(
                           Icons.menu_book,
@@ -355,7 +402,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 _menu(
                   Icons.translate,
                   'Language',
-                  'English, Hindi, Urdu, Arabic  •  $_lang',
+                  'English, Hindi, Urdu, Arabic  •  ${auth.language}',
                   _language,
                 ),
                 _menu(
@@ -380,7 +427,9 @@ class _ProfilePageState extends State<ProfilePage> {
                     applicationVersion: '1.0.0',
                   ),
                 ),
-                _menu(Icons.logout, 'Logout', '', () {
+                _menu(Icons.logout, 'Logout', '', () async {
+                  await auth.logout();
+                  if (!context.mounted) return;
                   Navigator.pushAndRemoveUntil(
                     context,
                     MaterialPageRoute(builder: (_) => const AuthScreen()),
@@ -396,10 +445,11 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   void _autopayList() {
+    final dp = context.read<DonationProvider>();
     showModalBottomSheet(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setS) => Padding(
+      builder: (ctx) => Consumer<DonationProvider>(
+        builder: (ctx, dp, _) => Padding(
           padding: const EdgeInsets.all(18),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -409,21 +459,17 @@ class _ProfilePageState extends State<ProfilePage> {
                 'My AutoPay',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
               ),
-              if (autoPays.isEmpty)
+              if (dp.autoPays.isEmpty)
                 const Padding(
                   padding: EdgeInsets.all(20),
                   child: Text('No active monthly support'),
                 ),
-              for (final a in List.of(autoPays))
+              for (final a in dp.autoPays)
                 ListTile(
                   title: Text(a.masjid),
                   subtitle: Text('${inr(a.amount)} / month'),
                   trailing: TextButton(
-                    onPressed: () {
-                      autoPays.remove(a);
-                      setS(() {});
-                      setState(() {});
-                    },
+                    onPressed: () => dp.cancelAutoPay(a.id),
                     child: const Text('Cancel', style: TextStyle(color: kRed)),
                   ),
                 ),
@@ -435,6 +481,7 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   void _donations() {
+    final dp = context.read<DonationProvider>();
     showModalBottomSheet(
       context: context,
       builder: (ctx) => ListView(
@@ -445,7 +492,7 @@ class _ProfilePageState extends State<ProfilePage> {
             'My Donations',
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
           ),
-          for (final d in myDonations)
+          for (final d in dp.myDonations)
             ListTile(
               leading: const Icon(Icons.receipt_long, color: kGreen),
               title: Text(d.name),

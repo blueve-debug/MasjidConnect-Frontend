@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../data.dart';
+import '../models/masjid_model.dart';
+import '../providers/donation_provider.dart';
+import '../services/share.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -36,7 +40,7 @@ const _purposeShort = [
 ];
 
 class DonateTab extends StatefulWidget {
-  final Masjid masjid;
+  final MasjidModel masjid;
   const DonateTab({super.key, required this.masjid});
 
   @override
@@ -440,7 +444,7 @@ class _DonateTabState extends State<DonateTab> {
 }
 
 class DonatePage extends StatefulWidget {
-  final Masjid masjid;
+  final MasjidModel masjid;
   final bool monthly;
   final int purpose;
   const DonatePage({
@@ -523,21 +527,38 @@ class _DonatePageState extends State<DonatePage> {
               backgroundColor: _kBrandGreen,
               foregroundColor: Colors.white,
             ),
-            onPressed: () {
+            onPressed: () async {
               Navigator.pop(ctx);
               final m = widget.masjid;
+              final dp = context.read<DonationProvider>();
+              final purposeStr = donationPurposes[_purpose];
+              final cat = purposeStr.toLowerCase().contains('madrasa')
+                  ? 'MADRASA'
+                  : 'GENERAL';
+
               if (isMonthly) {
-                autoPays.add(AutoPay(m.name, t));
-              } else {
-                myDonations.insert(
-                  0,
-                  DonationRecord(
-                    '${m.name}, ${m.area}',
-                    'One-time',
-                    t,
-                    'Today',
-                  ),
+                final ok = await dp.startMonthlyAutoPay(
+                  masjidId: m.id,
+                  amount: t,
+                  category: cat,
                 );
+                if (!mounted) return;
+                if (!ok) {
+                  toast(context, dp.error ?? 'Could not start AutoPay');
+                  return;
+                }
+              } else {
+                final res = await dp.donate(
+                  masjidId: m.id,
+                  amount: t,
+                  category: cat,
+                  purpose: purposeStr,
+                );
+                if (!mounted) return;
+                if (res == null) {
+                  toast(context, dp.error ?? 'Could not start donation');
+                  return;
+                }
               }
               m.supporters++;
               Navigator.pushReplacement(
@@ -1046,7 +1067,11 @@ class ThankYouPage extends StatelessWidget {
                 'Share',
                 icon: Icons.share,
                 outlined: true,
-                onTap: () => toast(context, 'Share link copied'),
+                onTap: () => shareOnWhatsApp(
+                  context,
+                  'Masjid ko support karein.',
+                  '/connect',
+                ),
               ),
               const SizedBox(height: 10),
               PrimaryButton(

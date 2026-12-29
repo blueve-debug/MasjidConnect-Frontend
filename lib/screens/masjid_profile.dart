@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import '../data.dart';
+import '../models/masjid_model.dart';
+import '../providers/feed_provider.dart';
+import '../providers/masjid_provider.dart';
+import '../services/share.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'donate.dart';
@@ -16,7 +21,7 @@ const _kAvatarImg =
     'https://images.unsplash.com/photo-1584551246679-0daf3d275d0f?auto=format&fit=crop&w=400&q=80';
 
 class MasjidProfilePage extends StatefulWidget {
-  final Masjid masjid;
+  final MasjidModel masjid;
   const MasjidProfilePage({super.key, required this.masjid});
 
   @override
@@ -26,8 +31,23 @@ class MasjidProfilePage extends StatefulWidget {
 class _MasjidProfilePageState extends State<MasjidProfilePage> {
   int _tab = 0;
   bool _bell = false;
+  MasjidModel? _fresh;
 
-  Masjid get m => widget.masjid;
+  MasjidModel get m => _fresh ?? widget.masjid;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final mp = context.read<MasjidProvider>();
+      final fp = context.read<FeedProvider>();
+      final detail = await mp.fetchDetail(widget.masjid.id);
+      if (mounted && detail != null) {
+        setState(() => _fresh = detail);
+      }
+      await fp.loadAnnouncements(masjidId: widget.masjid.id);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -60,7 +80,7 @@ class _MasjidProfilePageState extends State<MasjidProfilePage> {
                       ),
                     ),
                     IconButton(
-                      onPressed: () => toast(context, 'Profile link copied'),
+                      onPressed: () => shareMasjid(context, m),
                       icon: const Icon(Icons.share, color: Colors.white),
                     ),
                   ],
@@ -268,8 +288,12 @@ class _MasjidProfilePageState extends State<MasjidProfilePage> {
                                     borderRadius: BorderRadius.circular(22),
                                   ),
                                 ),
-                                onPressed: () =>
-                                    setState(() => m.following = !m.following),
+                                onPressed: () async {
+                                  await context
+                                      .read<MasjidProvider>()
+                                      .toggleFollow(m);
+                                  if (mounted) setState(() {});
+                                },
                                 icon: Icon(
                                   m.following ? Icons.check : Icons.add,
                                   size: 19,
@@ -437,15 +461,17 @@ class _MasjidProfilePageState extends State<MasjidProfilePage> {
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(color: const Color(0xFFE0EAE4)),
                         ),
-                        child: Row(
-                          children: [
-                            for (int i = 0; i < 4; i++)
-                              Expanded(
-                                child: GestureDetector(
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              for (int i = 0; i < 5; i++)
+                                GestureDetector(
                                   onTap: () => setState(() => _tab = i),
                                   child: Container(
                                     padding: const EdgeInsets.symmetric(
                                       vertical: 12,
+                                      horizontal: 14,
                                     ),
                                     decoration: BoxDecoration(
                                       border: Border(
@@ -458,11 +484,12 @@ class _MasjidProfilePageState extends State<MasjidProfilePage> {
                                       ),
                                     ),
                                     child: Text(
-                                      [
+                                      const [
                                         'About',
                                         'Committee',
                                         'Imam & Staff',
                                         'Updates',
+                                        'Location',
                                       ][i],
                                       textAlign: TextAlign.center,
                                       style: TextStyle(
@@ -475,8 +502,8 @@ class _MasjidProfilePageState extends State<MasjidProfilePage> {
                                     ),
                                   ),
                                 ),
-                              ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -488,6 +515,7 @@ class _MasjidProfilePageState extends State<MasjidProfilePage> {
                         ),
                       if (_tab == 2) _people(staff, 'Imam & Religious Staff'),
                       if (_tab == 3) _updates(),
+                      if (_tab == 4) _location(),
                       const SizedBox(height: 24),
                     ],
                   ),
@@ -627,10 +655,13 @@ class _MasjidProfilePageState extends State<MasjidProfilePage> {
           IconTile(
             Icons.directions,
             'Directions',
-            onTap: () {
-              Clipboard.setData(ClipboardData(text: m.location));
-              toast(context, 'Address copied: ${m.location}');
-            },
+            onTap: () => openMapDirections(
+              context,
+              lat: m.lat,
+              lng: m.lng,
+              label: m.name,
+              address: m.fullAddress,
+            ),
           ),
           IconTile(
             Icons.notifications_none,
@@ -706,7 +737,7 @@ class _MasjidProfilePageState extends State<MasjidProfilePage> {
       ),
       const SizedBox(height: 12),
       GestureDetector(
-        onTap: () => toast(context, 'Profile link copied'),
+        onTap: () => shareMasjid(context, m),
         child: Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
@@ -727,6 +758,146 @@ class _MasjidProfilePageState extends State<MasjidProfilePage> {
               Icon(Icons.chevron_right, color: _kBrandGreen),
             ],
           ),
+        ),
+      ),
+    ],
+  );
+
+  Widget _location() => Column(
+    children: [
+      Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFE0EAE4)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SectionTitle(Icons.location_on, 'Masjid Location & Directions'),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: _kSoftMint,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFCDE3D6)),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: _kBrandGreen,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.pin_drop,
+                      color: Colors.white,
+                      size: 26,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          m.name,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          m.fullAddress,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            color: Color(0xFF314038),
+                            height: 1.35,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${m.distanceKm.toStringAsFixed(1)} km away • ${m.lat.toStringAsFixed(4)}, ${m.lng.toStringAsFixed(4)}',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: _kBrandGreen,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              height: 46,
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _kBrandGreen,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                onPressed: () => openMapDirections(
+                  context,
+                  lat: m.lat,
+                  lng: m.lng,
+                  label: m.name,
+                  address: m.fullAddress,
+                ),
+                icon: const Icon(Icons.directions),
+                label: const Text(
+                  'Get Directions (Google Maps)',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: _kBrandGreen,
+                      side: const BorderSide(color: _kBrandGreen),
+                    ),
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: m.fullAddress));
+                      toast(context, 'Address copied');
+                    },
+                    icon: const Icon(Icons.copy, size: 17),
+                    label: const Text('Copy Address'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: _kBrandGreen,
+                      side: const BorderSide(color: _kBrandGreen),
+                    ),
+                    onPressed: () => showShareSheet(
+                      context,
+                      title: '${m.name} Location',
+                      message:
+                          '*${m.name} Location*\n${m.fullAddress}\nhttps://www.google.com/maps/dir/?api=1&destination=${m.lat},${m.lng}',
+                      path: '/masjid/${m.id}',
+                    ),
+                    icon: const Icon(Icons.share, size: 17),
+                    label: const Text('Share Location'),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     ],
@@ -819,9 +990,21 @@ class _MasjidProfilePageState extends State<MasjidProfilePage> {
     ),
   );
 
-  Widget _updates() => Column(
-    children: [
-      for (final a in announcements)
+  Widget _updates() {
+    final list = context
+        .watch<FeedProvider>()
+        .announcements
+        .where((a) => a.masjidId == m.id)
+        .toList();
+    if (list.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.all(20),
+        child: Center(child: Text('No updates yet')),
+      );
+    }
+    return Column(
+      children: [
+        for (final a in list)
         Container(
           margin: const EdgeInsets.only(bottom: 10),
           padding: const EdgeInsets.all(14),
@@ -873,8 +1056,9 @@ class _MasjidProfilePageState extends State<MasjidProfilePage> {
             ],
           ),
         ),
-    ],
-  );
+      ],
+    );
+  }
 
   void _facilities() {
     showModalBottomSheet(

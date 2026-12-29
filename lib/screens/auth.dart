@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import '../theme.dart';
+import 'package:provider/provider.dart';
+import '../providers/auth_provider.dart';
 import '../widgets.dart';
 import 'shell.dart';
 
@@ -63,12 +64,12 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   String? _validatePass(String value) {
-    if (value.isEmpty) return 'Minimum 4 characters';
-    if (value.length < 4) return 'Minimum 4 characters';
+    if (value.isEmpty) return 'Minimum 8 characters';
+    if (value.length < 8) return 'Minimum 8 characters';
     return null;
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     setState(() {
       _submittedOnce = true;
       _nameError = _login ? null : _validateName(_name.text);
@@ -80,10 +81,119 @@ class _AuthScreenState extends State<AuthScreen> {
         _nameError != null || _mobileError != null || _passError != null;
     if (hasError) return;
 
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(builder: (_) => Shell(key: shellKey)),
-      (r) => false,
+    final auth = context.read<AuthProvider>();
+    final phone = _mobile.text.trim();
+    final pass = _pass.text;
+
+    final ok = _login
+        ? await auth.login(phone, pass)
+        : await auth.register(
+            name: _name.text.trim(),
+            phone: phone,
+            password: pass,
+          );
+
+    if (!mounted) return;
+    if (ok) {
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => Shell(key: shellKey)),
+        (r) => false,
+      );
+    } else {
+      toast(context, auth.error ?? 'Authentication failed');
+    }
+  }
+
+  Future<void> _forgotPasswordDialog() async {
+    final phoneCtrl = TextEditingController(text: _mobile.text.trim());
+    final otpCtrl = TextEditingController();
+    final newPassCtrl = TextEditingController();
+    bool otpSent = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          title: const Text('Reset Password'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: phoneCtrl,
+                keyboardType: TextInputType.phone,
+                maxLength: 10,
+                decoration: const InputDecoration(
+                  labelText: 'Mobile Number',
+                  counterText: '',
+                ),
+              ),
+              if (otpSent) ...[
+                const SizedBox(height: 10),
+                TextField(
+                  controller: otpCtrl,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  decoration: const InputDecoration(
+                    labelText: '6-digit OTP',
+                    counterText: '',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: newPassCtrl,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'New Password (min 8 chars)',
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _kGreenLight,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () async {
+                final auth = context.read<AuthProvider>();
+                if (!otpSent) {
+                  final devOtp = await auth.forgotPassword(
+                    phoneCtrl.text.trim(),
+                  );
+                  if (!ctx.mounted) return;
+                  setS(() => otpSent = true);
+                  toast(
+                    context,
+                    devOtp != null
+                        ? 'OTP sent (Dev: $devOtp)'
+                        : 'OTP sent to your mobile',
+                  );
+                } else {
+                  final ok = await auth.resetPassword(
+                    phone: phoneCtrl.text.trim(),
+                    code: otpCtrl.text.trim(),
+                    newPassword: newPassCtrl.text,
+                  );
+                  if (!ctx.mounted) return;
+                  if (ok) {
+                    Navigator.pop(ctx);
+                    toast(context, 'Password updated! Please login.');
+                  } else {
+                    toast(context, auth.error ?? 'Failed to reset password');
+                  }
+                }
+              },
+              child: Text(otpSent ? 'Reset Password' : 'Send OTP'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -262,6 +372,9 @@ class _AuthScreenState extends State<AuthScreen> {
                                     Expanded(
                                       child: TextFormField(
                                         controller: _name,
+                                        keyboardType: TextInputType.name,
+                                        textCapitalization:
+                                            TextCapitalization.words,
                                         focusNode: _nameFocus,
                                         textInputAction: TextInputAction.next,
                                         style: const TextStyle(
@@ -453,7 +566,9 @@ class _AuthScreenState extends State<AuthScreen> {
                                 ],
                               ),
                             ),
-                            Align(
+                            if (!_login) const SizedBox(height: 14),
+                            if (_login)
+                              Align(
                               alignment: Alignment.centerRight,
                               child: TextButton(
                                 style: TextButton.styleFrom(
@@ -467,10 +582,7 @@ class _AuthScreenState extends State<AuthScreen> {
                                   tapTargetSize:
                                       MaterialTapTargetSize.shrinkWrap,
                                 ),
-                                onPressed: () => toast(
-                                  context,
-                                  'Reset link sent to your mobile',
-                                ),
+                                onPressed: _forgotPasswordDialog,
                                 child: const Text(
                                   'Forgot Password?',
                                   style: TextStyle(
@@ -499,23 +611,34 @@ class _AuthScreenState extends State<AuthScreen> {
                                   ),
                                 ],
                               ),
-                              child: ElevatedButton(
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: Colors.transparent,
-                                  shadowColor: Colors.transparent,
-                                  foregroundColor: Colors.white,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(14),
+                              child: Consumer<AuthProvider>(
+                                builder: (_, auth, __) => ElevatedButton(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: Colors.transparent,
+                                    shadowColor: Colors.transparent,
+                                    foregroundColor: Colors.white,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
                                   ),
-                                ),
-                                onPressed: _submit,
-                                child: Text(
-                                  _login ? 'Login' : 'Sign Up',
-                                  style: const TextStyle(
-                                    fontSize: 16.5,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: 0.2,
-                                  ),
+                                  onPressed: auth.loading ? null : _submit,
+                                  child: auth.loading
+                                      ? const SizedBox(
+                                          width: 22,
+                                          height: 22,
+                                          child: CircularProgressIndicator(
+                                            color: Colors.white,
+                                            strokeWidth: 2.4,
+                                          ),
+                                        )
+                                      : Text(
+                                          _login ? 'Login' : 'Sign Up',
+                                          style: const TextStyle(
+                                            fontSize: 16.5,
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: 0.2,
+                                          ),
+                                        ),
                                 ),
                               ),
                             ),
@@ -621,13 +744,10 @@ class _AuthScreenState extends State<AuthScreen> {
         side: const BorderSide(color: _kBorder, width: 1.15),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       ),
-      onPressed: () {
-        Navigator.pushAndRemoveUntil(
-          context,
-          MaterialPageRoute(builder: (_) => Shell(key: shellKey)),
-          (r) => false,
-        );
-      },
+      onPressed: () => toast(
+        context,
+        'Please login with your mobile number & password',
+      ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [

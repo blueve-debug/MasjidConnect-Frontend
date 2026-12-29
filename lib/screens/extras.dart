@@ -1,6 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import '../data.dart';
+import '../models/donation_model.dart';
+import '../models/masjid_model.dart';
+import '../providers/auth_provider.dart';
+import '../providers/donation_provider.dart';
+import '../providers/home_provider.dart';
+import '../providers/masjid_provider.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'home.dart';
@@ -70,7 +77,9 @@ class PrayerTimingsPage extends StatelessWidget {
   const PrayerTimingsPage({super.key});
   @override
   Widget build(BuildContext context) {
-    final next = nextPrayerIndex();
+    final home = context.watch<HomeProvider>();
+    final prayers = home.prayerTimes;
+    final next = home.nextPrayerIndex();
     return Scaffold(
       backgroundColor: _kSurfaceBg,
       appBar: const GreenHeader(
@@ -426,7 +435,7 @@ class _DonorsPageState extends State<DonorsPage> {
 // ───────────── My Donations & Receipts ─────────────
 class MyDonationsPage extends StatelessWidget {
   const MyDonationsPage({super.key});
-  void _receipt(BuildContext c, DonationRecord d, int i) {
+  void _receipt(BuildContext c, DonationRecordModel d, int i) {
     showDialog(
       context: c,
       builder: (ctx) => AlertDialog(
@@ -484,6 +493,8 @@ class MyDonationsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dp = context.watch<DonationProvider>();
+    final myDonations = dp.myDonations;
     final total = myDonations.fold<int>(0, (a, b) => a + b.amount);
     return Scaffold(
       backgroundColor: _kSurfaceBg,
@@ -724,10 +735,12 @@ class _MyMasjidsPageState extends State<MyMasjidsPage> {
   int _t = 0;
   @override
   Widget build(BuildContext context) {
-    final list = masjids.where((m) {
+    final mp = context.watch<MasjidProvider>();
+    final dp = context.watch<DonationProvider>();
+    final list = mp.masjids.where((m) {
       if (_t == 0) return m.following;
-      return myDonations.any((d) => d.name.startsWith(m.name)) ||
-          autoPays.any((a) => a.masjid == m.name);
+      return dp.myDonations.any((d) => d.masjidId == m.id) ||
+          dp.autoPays.any((a) => a.masjidId == m.id);
     }).toList();
     return Scaffold(
       backgroundColor: _kSurfaceBg,
@@ -1199,23 +1212,24 @@ class _AddMasjidPageState extends State<AddMasjidPage> {
             PrimaryButton(
               'Submit for Verification',
               icon: Icons.verified_user,
-              onTap: () {
+              onTap: () async {
                 if (!_form.currentState!.validate()) return;
-                masjids.add(
-                  Masjid(
-                    id: DateTime.now().millisecondsSinceEpoch.toString(),
-                    name: _name.text.trim(),
-                    area: _area.text.trim(),
-                    city: _city.text.trim(),
-                    about: _about.text.trim().isEmpty
-                        ? 'A community masjid on MasjidConnect.'
-                        : _about.text.trim(),
-                    verified: false,
-                    imageUrl: kMasjidImg1,
-                  ),
-                );
-                toast(context, 'Submitted. Verification pending.');
-                Navigator.pop(context);
+                final mp = context.read<MasjidProvider>();
+                final ok = await mp.registerMasjid({
+                  'name': _name.text.trim(),
+                  'area': _area.text.trim(),
+                  'city': _city.text.trim(),
+                  'about': _about.text.trim().isEmpty
+                      ? 'A community masjid on MasjidConnect.'
+                      : _about.text.trim(),
+                });
+                if (!mounted) return;
+                if (ok) {
+                  toast(context, 'Submitted. Verification pending.');
+                  Navigator.pop(context);
+                } else {
+                  toast(context, mp.error ?? 'Could not submit masjid');
+                }
               },
             ),
           ],

@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../data.dart';
+import '../providers/donation_provider.dart';
+import '../services/share.dart';
 import '../widgets.dart';
 import 'donate.dart';
 
@@ -11,6 +14,7 @@ const _ink = Color(0xFF1A221E);
 class CampaignDetailPage extends StatefulWidget {
   final String masjidName, city, title, body, bannerUrl, avatarUrl;
   final int requiredAmt, collectedAmt;
+  final String? masjidId, campaignId;
   const CampaignDetailPage({
     super.key,
     required this.masjidName,
@@ -21,6 +25,8 @@ class CampaignDetailPage extends StatefulWidget {
     required this.avatarUrl,
     this.requiredAmt = 100000,
     this.collectedAmt = 42000,
+    this.masjidId,
+    this.campaignId,
   });
 
   @override
@@ -53,11 +59,29 @@ class _CampaignDetailPageState extends State<CampaignDetailPage> {
     _votes[i]++;
   });
 
-  void _support() {
+  Future<void> _support() async {
     final amt = _custom.text.trim().isNotEmpty
         ? int.tryParse(_custom.text.trim()) ?? 0
         : _quick;
     if (amt <= 0) return;
+
+    if (widget.masjidId != null && widget.campaignId != null) {
+      final dp = context.read<DonationProvider>();
+      final res = await dp.donate(
+        masjidId: widget.masjidId!,
+        amount: amt,
+        category: 'CAMPAIGN',
+        campaignId: widget.campaignId,
+        purpose: widget.title,
+      );
+      if (!mounted) return;
+      if (res == null) {
+        toast(context, dp.error ?? 'Could not process donation');
+        return;
+      }
+    }
+
+    if (!mounted) return;
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -96,7 +120,8 @@ class _CampaignDetailPageState extends State<CampaignDetailPage> {
                       ),
                     ),
                     IconButton(
-                      onPressed: () => toast(context, 'Campaign link copied'),
+                      onPressed: () =>
+                          shareByTitle(context, widget.title, widget.body),
                       icon: const Icon(Icons.share, color: Colors.white),
                     ),
                   ],
@@ -496,7 +521,8 @@ class _CampaignDetailPageState extends State<CampaignDetailPage> {
                         borderRadius: BorderRadius.circular(22),
                       ),
                     ),
-                    onPressed: () => toast(context, 'Campaign link copied'),
+                    onPressed: () =>
+                          shareByTitle(context, widget.title, widget.body),
                     icon: const Icon(Icons.share, size: 18),
                     label: const Text(
                       'Share Campaign',
@@ -509,7 +535,8 @@ class _CampaignDetailPageState extends State<CampaignDetailPage> {
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
                     TextButton.icon(
-                      onPressed: () => toast(context, 'Link copied'),
+                      onPressed: () =>
+                          shareByTitle(context, widget.title, widget.body),
                       icon: const Icon(Icons.share, size: 18),
                       label: const Text('Share'),
                     ),

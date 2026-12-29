@@ -1,9 +1,15 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import '../data.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+import '../models/donation_model.dart';
+import '../models/masjid_model.dart';
+import '../providers/admin_provider.dart';
+import '../providers/home_provider.dart';
+import '../providers/masjid_provider.dart';
+import '../services/share.dart';
 import '../theme.dart';
 import '../widgets.dart';
-import 'package:flutter/services.dart';
 import 'extras.dart';
 import 'masjid_profile.dart';
 
@@ -16,8 +22,15 @@ class AdminDashboard extends StatefulWidget {
 class _AdminDashboardState extends State<AdminDashboard> {
   int _tab = 0;
   bool _hide = false;
-  int _subs = 428;
-  final List<DonationRecord> _recent = List.of(recentDonations);
+  String _fridayMonth = '2026-12';
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<AdminProvider>().loadAdmin();
+    });
+  }
 
   static const _util = [
     ['Maintenance', 120000, Color(0xFF0B6B3A)],
@@ -27,7 +40,20 @@ class _AdminDashboardState extends State<AdminDashboard> {
     ['Others', 10000, Color(0xFFEF5350)],
   ];
 
-  int get _total => 1248500 + _recent.length * 0;
+  int get _total {
+    final ap = context.read<AdminProvider>();
+    final finTotal = ap.financeSummary['total'];
+    if (finTotal is num) return finTotal.toInt();
+    return ap.donations.fold<int>(0, (s, d) => s + d.amount);
+  }
+
+  int get _subs {
+    final f = context.read<AdminProvider>().dashboard['followers'];
+    return f is num ? f.toInt() : 0;
+  }
+
+  List<DonationRecordModel> get _recent =>
+      context.read<AdminProvider>().donations;
 
   void _addAnnouncement() {
     final t = TextEditingController();
@@ -69,21 +95,22 @@ class _AdminDashboardState extends State<AdminDashboard> {
                 backgroundColor: kGreen,
                 foregroundColor: Colors.white,
               ),
-              onPressed: () {
+              onPressed: () async {
                 if (t.text.trim().isEmpty) return;
                 Navigator.pop(ctx);
-                setState(
-                  () => announcements.insert(
-                    0,
-                    Announcement(
-                      t.text.trim(),
-                      b.text.trim(),
-                      'Just now',
-                      important: imp,
-                    ),
-                  ),
+                final ap = context.read<AdminProvider>();
+                final ok = await ap.publishAnnouncement(
+                  title: t.text.trim(),
+                  body: b.text.trim(),
+                  important: imp,
                 );
-                toast(context, 'Sent to 1,248 subscribers');
+                if (!mounted) return;
+                toast(
+                  context,
+                  ok
+                      ? 'Announcement published'
+                      : (ap.error ?? 'Failed to publish'),
+                );
               },
               child: const Text('Send'),
             ),
@@ -93,7 +120,77 @@ class _AdminDashboardState extends State<AdminDashboard> {
     );
   }
 
+  void _updateJumma() {
+    final mp = context.read<MasjidProvider>();
+    final ap = context.read<AdminProvider>();
+    final j = mp.jummaUpdates.isNotEmpty
+        ? mp.jummaUpdates.first
+        : JummaUpdateModel(
+            id: 'j1',
+            masjidId: ap.activeMasjid?.id ?? '1',
+            khutbah: '1:00 PM',
+            jamaat: '1:30 PM',
+            topic: 'Rights of Neighbours',
+            speaker: 'Imam Sahab',
+          );
+    var khutbah = j.khutbah, jamaat = j.jamaat;
+    var topic = j.topic, speaker = j.speaker;
+    Widget field(String label, String value, ValueChanged<String> set) =>
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: TextFormField(
+            initialValue: value,
+            onChanged: set,
+            decoration: InputDecoration(labelText: label),
+          ),
+        );
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Jumma Update'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              field('Khutbah time', khutbah, (v) => khutbah = v),
+              field('Jamaat time', jamaat, (v) => jamaat = v),
+              field('Bayan topic', topic, (v) => topic = v),
+              field('Speaker', speaker, (v) => speaker = v),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              j
+                ..khutbah = khutbah.trim()
+                ..jamaat = jamaat.trim()
+                ..topic = topic.trim()
+                ..speaker = speaker.trim();
+              Navigator.pop(ctx);
+              await ap.addJummaUpdate(
+                khutbah: j.khutbah,
+                jamaat: j.jamaat,
+                topic: j.topic,
+                speaker: j.speaker,
+              );
+              if (!mounted) return;
+              shareJumma(context, j);
+            },
+            child: const Text('Save & Share'),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _updateTimings() {
+    final prayers = context.read<HomeProvider>().prayerTimes;
+    final ap = context.read<AdminProvider>();
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -128,6 +225,14 @@ class _AdminDashboardState extends State<AdminDashboard> {
                       prayers[i].m = t.minute;
                       setS(() {});
                       setState(() {});
+                      await ap.updatePrayerTimes(
+                        fajr: prayers[0].raw24h,
+                        zuhr: prayers[1].raw24h,
+                        asr: prayers[2].raw24h,
+                        maghrib: prayers[3].raw24h,
+                        isha: prayers[4].raw24h,
+                      );
+                      if (!mounted) return;
                       toast(
                         context,
                         '${prayers[i].name} updated to ${prayers[i].time}',
@@ -204,12 +309,29 @@ class _AdminDashboardState extends State<AdminDashboard> {
                 ),
               ),
               OutlinedButton.icon(
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => MasjidProfilePage(masjid: masjids.first),
-                  ),
-                ),
+                onPressed: () {
+                  final ap = context.read<AdminProvider>();
+                  final mp = context.read<MasjidProvider>();
+                  final hp = context.read<HomeProvider>();
+                  final m =
+                      ap.activeMasjid ??
+                      hp.primaryMasjid ??
+                      (mp.masjids.isNotEmpty
+                          ? mp.masjids.first
+                          : MasjidModel(
+                              id: '0',
+                              name: 'Masjid',
+                              area: '',
+                              city: '',
+                              about: '',
+                            ));
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => MasjidProfilePage(masjid: m),
+                    ),
+                  );
+                },
                 icon: const Icon(Icons.open_in_new, size: 14),
                 label: const Text(
                   'Public\nProfile',
@@ -227,6 +349,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
           ),
           const SizedBox(height: 12),
           if (_tab == 0 || _tab == 1) _funds(),
+          if (_tab == 0 || _tab == 1 || _tab == 6) _fridayReport(),
           if (_tab == 0 || _tab == 2) _donors(),
           if (_tab == 0 || _tab == 3) _announce(),
           if (_tab == 0 || _tab == 5) _subscribers(),
@@ -245,7 +368,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SectionTitle(Icons.access_time, 'Prayers & Timing'),
-        for (final p in prayers)
+        for (final p in context.watch<HomeProvider>().prayerTimes)
           ListTile(
             dense: true,
             contentPadding: EdgeInsets.zero,
@@ -331,9 +454,353 @@ class _AdminDashboardState extends State<AdminDashboard> {
           _fund(Icons.event_repeat, 'Monthly Support', 213000),
         ],
       ),
+      const SizedBox(height: 8),
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: const Color(0xFFE7F3EC),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: const Color(0xFFCDE3D6)),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.mosque, color: kGreen, size: 26),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Friday (Jumu\'ah) Chanda — This Month',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  ),
+                  Text(
+                    _hide ? '₹ ••••••' : inr(_fridayMonthTotal),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w900,
+                      fontSize: 18,
+                      color: kDark,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            TextButton.icon(
+              onPressed: _recordFridayChanda,
+              icon: const Icon(Icons.add_circle_outline, size: 17),
+              label: const Text('Record'),
+            ),
+          ],
+        ),
+      ),
       const SizedBox(height: 12),
     ],
   );
+
+  int get _fridayMonthTotal => context
+      .read<AdminProvider>()
+      .fridayReport
+      .fold(0, (s, f) => s + f.amount);
+
+  List<String> get _fridayMonths => const ['2026-12', '2026-11', '2026-10'];
+
+  void _recordFridayChanda() {
+    final dateCtrl = TextEditingController(text: '01 Jan (1st Friday)');
+    final amtCtrl = TextEditingController();
+    final countCtrl = TextEditingController(text: '120');
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Record Friday Chanda'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: dateCtrl,
+              decoration: const InputDecoration(labelText: 'Friday Label / Date'),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: amtCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Amount (₹)'),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: countCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Contributors'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: kGreen,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () async {
+              final amt = int.tryParse(amtCtrl.text.trim()) ?? 0;
+              if (amt <= 0) return;
+              Navigator.pop(ctx);
+              final ap = context.read<AdminProvider>();
+              final ok = await ap.recordOfflineDonation(
+                method: 'CASH',
+                amount: amt,
+                category: 'JUMMA_CHANDA',
+                donorName: 'Friday Chanda Box',
+              );
+              if (!mounted) return;
+              toast(
+                context,
+                ok
+                    ? 'Friday Chanda ${inr(amt)} recorded'
+                    : (ap.error ?? 'Failed to record'),
+              );
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _sendFridayNotification() {
+    final mp = context.read<MasjidProvider>();
+    final ap = context.read<AdminProvider>();
+    final j = mp.jummaUpdates.isNotEmpty
+        ? mp.jummaUpdates.first
+        : JummaUpdateModel(
+            id: 'j1',
+            masjidId: ap.activeMasjid?.id ?? '1',
+            khutbah: '1:00 PM',
+            jamaat: '1:30 PM',
+            topic: 'Friday Prayer',
+            speaker: 'Imam Sahab',
+          );
+    final khutbahCtrl = TextEditingController(text: j.khutbah);
+    final jamaatCtrl = TextEditingController(text: j.jamaat);
+    final msgCtrl = TextEditingController(
+      text:
+          'Jumu\'ah Mubarak! Join us for Friday prayer & support the Masjid Friday Chanda.',
+    );
+    bool shareWa = true;
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          title: const Text('Send Friday Notification'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: khutbahCtrl,
+                  decoration: const InputDecoration(labelText: 'Khutbah Time'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: jamaatCtrl,
+                  decoration: const InputDecoration(labelText: 'Jamaat Time'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: msgCtrl,
+                  maxLines: 3,
+                  decoration: const InputDecoration(labelText: 'Message'),
+                ),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: shareWa,
+                  onChanged: (v) => setS(() => shareWa = v ?? true),
+                  title: const Text('Also open Share Sheet'),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: kGreen,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () async {
+                final a = AnnouncementModel(
+                  id: 'a_${DateTime.now().millisecondsSinceEpoch}',
+                  masjidId: ap.activeMasjid?.id ?? '1',
+                  title: 'Jumu\'ah Reminder (${jamaatCtrl.text.trim()})',
+                  body:
+                      'Khutbah: ${khutbahCtrl.text.trim()} • Jamaat: ${jamaatCtrl.text.trim()}\n${msgCtrl.text.trim()}',
+                  date: 'Just now',
+                  important: true,
+                );
+                Navigator.pop(ctx);
+                await ap.publishAnnouncement(
+                  title: a.title,
+                  body: a.body,
+                  important: true,
+                  whatsapp: shareWa,
+                );
+                if (!mounted) return;
+                toast(context, 'Friday notification sent');
+                if (shareWa) shareAnnouncement(context, a);
+              },
+              child: const Text('Send'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _fridayReport() {
+    final rows = context.watch<AdminProvider>().fridayReport;
+    final maxAmt = rows.fold<int>(
+      1,
+      (m, f) => f.amount > m ? f.amount : m,
+    );
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: SectionTitle(
+                  Icons.calendar_month,
+                  'Month-wise Friday Report',
+                ),
+              ),
+              DropdownButton<String>(
+                value: _fridayMonth,
+                underline: const SizedBox.shrink(),
+                style: const TextStyle(
+                  color: kGreen,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 12.5,
+                ),
+                items: _fridayMonths
+                    .map((m) => DropdownMenuItem(value: m, child: Text(m)))
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) {
+                    setState(() => _fridayMonth = v);
+                    final ap = context.read<AdminProvider>();
+                    if (ap.activeMasjid != null) {
+                      ap.loadFridayReport(ap.activeMasjid!.id, month: v);
+                    }
+                  }
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF3F6F4),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  '${rows.length} Fridays • ${rows.fold(0, (s, f) => s + f.count)} contributors',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Text(
+                  _hide ? '₹ ••••••' : inr(_fridayMonthTotal),
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w900,
+                    color: kGreen,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          for (final f in rows)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        f.date,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                      Text(
+                        _hide ? '••••' : inr(f.amount),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: LinearProgressIndicator(
+                      value: f.amount / maxAmt,
+                      minHeight: 7,
+                      backgroundColor: const Color(0xFFE5EDE8),
+                      valueColor: const AlwaysStoppedAnimation(kGreen),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${f.count} contributors • Jumu\'ah Chanda Box + UPI',
+                    style: const TextStyle(fontSize: 10.5, color: Colors.black54),
+                  ),
+                ],
+              ),
+            ),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _recordFridayChanda,
+                  icon: const Icon(Icons.add, size: 17),
+                  label: const Text('Add Friday Chanda'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: kGreen,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: _sendFridayNotification,
+                  icon: const Icon(Icons.notifications_active, size: 17),
+                  label: const Text('Friday Alert'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _fund(IconData i, String t, int v) => Container(
     padding: const EdgeInsets.all(10),
@@ -423,6 +890,11 @@ class _AdminDashboardState extends State<AdminDashboard> {
                 'Announcements & Notifications',
               ),
             ),
+            IconButton(
+              tooltip: 'Send Friday Notification',
+              onPressed: _sendFridayNotification,
+              icon: const Icon(Icons.mosque, color: kGreen),
+            ),
             ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
                 backgroundColor: kGreen,
@@ -435,7 +907,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
             ),
           ],
         ),
-        for (final a in announcements)
+        for (final a in context.watch<AdminProvider>().announcements)
           Container(
             margin: const EdgeInsets.only(bottom: 8),
             padding: const EdgeInsets.all(10),
@@ -470,8 +942,15 @@ class _AdminDashboardState extends State<AdminDashboard> {
                   ),
                 ),
                 IconButton(
+                  icon: const Icon(Icons.share, size: 20),
+                  onPressed: () => shareAnnouncement(context, a),
+                ),
+                IconButton(
                   icon: const Icon(Icons.delete_outline, size: 20),
-                  onPressed: () => setState(() => announcements.remove(a)),
+                  onPressed: () {
+                    setState(() =>
+                        context.read<AdminProvider>().announcements.remove(a));
+                  },
                 ),
               ],
             ),
@@ -499,7 +978,8 @@ class _AdminDashboardState extends State<AdminDashboard> {
               ),
             ),
             IconButton(
-              onPressed: () => setState(() => _subs++),
+              onPressed: () =>
+                  toast(context, 'Subscribers synced from MasjidConnect'),
               icon: const Icon(Icons.person_add, color: kGreen),
             ),
           ],
@@ -610,15 +1090,32 @@ class _AdminDashboardState extends State<AdminDashboard> {
           'Send Notification',
           () => toast(context, 'Notification sent to all subscribers'),
         ),
-        _q(Icons.link, 'Share Donation Link', () {
-          Clipboard.setData(
-            const ClipboardData(
-              text:
-                  'https://masjidconnect.app/donate/jama-masjid-santoshi-vihar',
-            ),
-          );
-          toast(context, 'Donation link copied');
-        }),
+        _q(
+          Icons.link,
+          'Share Donation Link',
+          () {
+            final ap = context.read<AdminProvider>();
+            final mp = context.read<MasjidProvider>();
+            final m =
+                ap.activeMasjid ??
+                (mp.masjids.isNotEmpty
+                    ? mp.masjids.first
+                    : MasjidModel(
+                        id: '0',
+                        name: 'Masjid',
+                        area: '',
+                        city: '',
+                        about: '',
+                      ));
+            shareDonation(context, m);
+          },
+        ),
+        _q(Icons.mosque, 'Update Jumma & Share', _updateJumma),
+        _q(
+          Icons.share,
+          'WhatsApp Connect',
+          () => Navigator.of(context).pushNamed('/connect'),
+        ),
       ],
     ),
   );

@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
-import '../theme.dart';
+import 'package:provider/provider.dart';
+import '../models/masjid_model.dart';
+import '../providers/home_provider.dart';
+import '../providers/masjid_provider.dart';
 import '../widgets.dart';
 import 'community.dart';
 import 'admin.dart';
@@ -7,8 +10,8 @@ import 'shell.dart';
 import 'extras.dart';
 import 'masjid_profile.dart';
 import 'learn.dart';
+import 'madrasas.dart';
 import 'profile.dart';
-import '../data.dart';
 
 class MorePage extends StatelessWidget {
   final bool tab;
@@ -24,18 +27,50 @@ class MorePage extends StatelessWidget {
     void push(Widget w) =>
         Navigator.push(context, MaterialPageRoute(builder: (_) => w));
 
+    final home = context.watch<HomeProvider>();
+    final mp = context.watch<MasjidProvider>();
+    final MasjidModel primaryMasjid =
+        home.primaryMasjid ??
+        (mp.masjids.isNotEmpty
+            ? mp.masjids.first
+            : MasjidModel(
+                id: '0',
+                name: 'MasjidConnect',
+                area: 'Nearby',
+                city: 'India',
+                about: '',
+              ));
+
     final services = <(IconData, String, String, VoidCallback)>[
       (
         Icons.mosque,
         'My Masjid',
         'Follow & get updates',
-        () => push(MasjidProfilePage(masjid: masjids.first)),
+        () => push(MasjidProfilePage(masjid: primaryMasjid)),
       ),
       (
         Icons.volunteer_activism,
         'Donations',
         'Chanda, Zakat, Sadaqah',
         () => goTab(context, 2),
+      ),
+      (
+        Icons.dynamic_feed,
+        'Feed',
+        'Masjid posts & updates',
+        () => Navigator.of(context).pushNamed('/feed'),
+      ),
+      (
+        Icons.play_circle_outline,
+        'Reels',
+        'Short videos',
+        () => Navigator.of(context).pushNamed('/reels'),
+      ),
+      (
+        Icons.share,
+        'WhatsApp Connect',
+        'Announcements, Jumma, donation links',
+        () => Navigator.of(context).pushNamed('/connect'),
       ),
       (
         Icons.access_time,
@@ -59,7 +94,7 @@ class MorePage extends StatelessWidget {
         Icons.school,
         'Education',
         'Madrasah & Schools',
-        () => push(const LearnPage()),
+        () => push(const MadrasasPage()),
       ),
       (
         Icons.groups,

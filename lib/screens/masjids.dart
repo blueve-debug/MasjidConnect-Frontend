@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
-import '../data.dart';
-import '../theme.dart';
+import 'package:provider/provider.dart';
+import '../providers/auth_provider.dart';
+import '../providers/masjid_provider.dart';
+import '../services/share.dart';
 import '../widgets.dart';
 import 'masjid_profile.dart';
 import 'extras.dart';
@@ -30,11 +32,14 @@ class MasjidsPage extends StatefulWidget {
 class _MasjidsPageState extends State<MasjidsPage> {
   String _q = '';
   int _f = 0;
-  int _unread = 2;
 
   @override
   Widget build(BuildContext context) {
-    var list = masjids
+    final masjidProv = context.watch<MasjidProvider>();
+    final auth = context.watch<AuthProvider>();
+    final unread = auth.unreadCount;
+
+    var list = masjidProv.masjids
         .where(
           (m) => ('${m.name} ${m.area} ${m.location}').toLowerCase().contains(
             _q.toLowerCase(),
@@ -43,6 +48,9 @@ class _MasjidsPageState extends State<MasjidsPage> {
         .toList();
     if (_f == 1) list = list.where((m) => m.following).toList();
     if (_f == 2) list = list.where((m) => m.verified).toList();
+    if (_f == 3) {
+      list = List.of(list)..sort((a, b) => a.distanceKm.compareTo(b.distanceKm));
+    }
 
     return Scaffold(
       backgroundColor: _kSurfaceBg,
@@ -138,7 +146,7 @@ class _MasjidsPageState extends State<MasjidsPage> {
                           child: IconButton(
                             visualDensity: VisualDensity.compact,
                             onPressed: () {
-                              setState(() => _unread = 0);
+                              auth.markAllNotificationsRead();
                               toast(context, 'Notifications synced');
                             },
                             icon: const Icon(
@@ -148,7 +156,7 @@ class _MasjidsPageState extends State<MasjidsPage> {
                             ),
                           ),
                         ),
-                        if (_unread > 0)
+                        if (unread > 0)
                           Positioned(
                             right: 2,
                             top: 2,
@@ -167,7 +175,7 @@ class _MasjidsPageState extends State<MasjidsPage> {
                                 ),
                               ),
                               child: Text(
-                                '$_unread',
+                                '$unread',
                                 textAlign: TextAlign.center,
                                 style: const TextStyle(
                                   color: Colors.white,
@@ -241,17 +249,27 @@ class _MasjidsPageState extends State<MasjidsPage> {
                   ),
                 ),
                 const SizedBox(height: 10),
-                Row(
-                  children: [
-                    for (final entry in const [
-                      (0, 'All'),
-                      (1, 'Following'),
-                      (2, 'Verified'),
-                    ])
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          label: Text(entry.$2),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final entry in const [
+                        (0, 'All'),
+                        (1, 'Following'),
+                        (2, 'Verified'),
+                        (3, 'Location'),
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            avatar: entry.$1 == 3
+                                ? Icon(
+                                    Icons.location_on,
+                                    size: 16,
+                                    color: _f == 3 ? Colors.white : _kBrandGreen,
+                                  )
+                                : null,
+                            label: Text(entry.$2),
                           selected: _f == entry.$1,
                           selectedColor: _kBrandGreen,
                           backgroundColor: const Color(0xFFF1F5F3),
@@ -272,15 +290,28 @@ class _MasjidsPageState extends State<MasjidsPage> {
                           onSelected: (_) => setState(() => _f = entry.$1),
                         ),
                       ),
-                  ],
+                    ],
+                  ),
                 ),
               ],
             ),
           ),
           Expanded(
-            child: list.isEmpty
-                ? const Center(child: Text('No masjid found'))
-                : ListView.builder(
+            child: masjidProv.loading && list.isEmpty
+                ? const Center(child: CircularProgressIndicator())
+                : list.isEmpty
+                    ? RefreshIndicator(
+                        onRefresh: () => masjidProv.fetchMasjids(q: _q),
+                        child: ListView(
+                          children: const [
+                            SizedBox(height: 120),
+                            Center(child: Text('No masjid found')),
+                          ],
+                        ),
+                      )
+                    : RefreshIndicator(
+                        onRefresh: () => masjidProv.fetchMasjids(q: _q),
+                        child: ListView.builder(
                     padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
                     itemCount: list.length,
                     itemBuilder: (_, i) {
@@ -419,16 +450,17 @@ class _MasjidsPageState extends State<MasjidsPage> {
                                         tapTargetSize:
                                             MaterialTapTargetSize.shrinkWrap,
                                       ),
-                                      onPressed: () {
-                                        setState(
-                                          () => m.following = !m.following,
-                                        );
-                                        toast(
-                                          context,
-                                          m.following
-                                              ? 'Following ${m.name}'
-                                              : 'Unfollowed ${m.name}',
-                                        );
+                                      onPressed: () async {
+                                        final ok = await masjidProv.toggleFollow(m);
+                                        if (!context.mounted) return;
+                                        if (ok) {
+                                          toast(
+                                            context,
+                                            m.following
+                                                ? 'Following ${m.name}'
+                                                : 'Unfollowed ${m.name}',
+                                          );
+                                        }
                                       },
                                       child: Text(
                                         m.following ? 'Following' : 'Follow',
@@ -480,7 +512,9 @@ class _MasjidsPageState extends State<MasjidsPage> {
                                       const SizedBox(width: 8),
                                       Expanded(
                                         child: Text(
-                                          '${m.supporters} supporters',
+                                          _f == 3
+                                              ? '${m.distanceKm.toStringAsFixed(1)} km • ${m.supporters} supporters'
+                                              : '${m.supporters} supporters',
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: const TextStyle(
@@ -490,6 +524,46 @@ class _MasjidsPageState extends State<MasjidsPage> {
                                           ),
                                         ),
                                       ),
+                                      InkWell(
+                                        borderRadius: BorderRadius.circular(14),
+                                        onTap: () => openMapDirections(
+                                          context,
+                                          lat: m.lat,
+                                          lng: m.lng,
+                                          label: m.name,
+                                          address: m.fullAddress,
+                                        ),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 3,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: _kSoftMint,
+                                            borderRadius: BorderRadius.circular(12),
+                                          ),
+                                          child: const Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                Icons.directions,
+                                                color: _kBrandGreen,
+                                                size: 14,
+                                              ),
+                                              SizedBox(width: 3),
+                                              Text(
+                                                'Go',
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: _kBrandGreen,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
                                       const Icon(
                                         Icons.chevron_right_rounded,
                                         color: _kBrandGreen,
@@ -505,6 +579,7 @@ class _MasjidsPageState extends State<MasjidsPage> {
                       );
                     },
                   ),
+                ),
           ),
         ],
       ),
