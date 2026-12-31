@@ -1,11 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../data.dart';
 import '../models/masjid_model.dart';
 import '../providers/donation_provider.dart';
 import '../services/share.dart';
 import '../theme.dart';
 import '../widgets.dart';
+
+const _donationPurposes = [
+  'General Support (Maintenance)',
+  'Electricity Bill',
+  'Expansion & Construction',
+  'Islamic Education (Madrasa)',
+  'Welfare Activities',
+  'Water & Cleanliness',
+  'Programs & Events',
+  'Other Purpose',
+];
 
 const _kBrandGreen = Color(0xFF0E6B3A);
 const _kBrandDark = Color(0xFF084B28);
@@ -515,7 +525,7 @@ class _DonatePageState extends State<DonatePage> {
       builder: (ctx) => AlertDialog(
         title: const Text('Confirm Donation'),
         content: Text(
-          '${inr(t)}${isMonthly ? ' / month' : ''}\n${donationPurposes[_purpose]}\nvia ${['UPI', 'Bank Transfer', 'Scan QR'][_pay]}',
+          '${inr(t)}${isMonthly ? ' / month' : ''}\n${_donationPurposes[_purpose]}\nvia ${['UPI', 'Bank Transfer', 'Scan QR'][_pay]}',
         ),
         actions: [
           TextButton(
@@ -531,7 +541,7 @@ class _DonatePageState extends State<DonatePage> {
               Navigator.pop(ctx);
               final m = widget.masjid;
               final dp = context.read<DonationProvider>();
-              final purposeStr = donationPurposes[_purpose];
+              final purposeStr = _donationPurposes[_purpose];
               final cat = purposeStr.toLowerCase().contains('madrasa')
                   ? 'MADRASA'
                   : 'GENERAL';
@@ -752,8 +762,8 @@ class _DonatePageState extends State<DonatePage> {
               ),
             ),
             items: [
-              for (int i = 0; i < donationPurposes.length; i++)
-                DropdownMenuItem(value: i, child: Text(donationPurposes[i])),
+              for (int i = 0; i < _donationPurposes.length; i++)
+                DropdownMenuItem(value: i, child: Text(_donationPurposes[i])),
             ],
             onChanged: (v) => setState(() => _purpose = v!),
           ),

@@ -6,6 +6,7 @@ import '../services/share.dart';
 import '../widgets.dart';
 import 'masjid_profile.dart';
 import 'extras.dart';
+import 'profile.dart';
 
 const _kBrandGreen = Color(0xFF0E6B3A);
 const _kBrandDark = Color(0xFF084B28);
@@ -188,19 +189,25 @@ class _MasjidsPageState extends State<MasjidsPage> {
                       ],
                     ),
                     const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.all(1.5),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: _kAccentGold.withValues(alpha: 0.8),
-                          width: 1.5,
-                        ),
+                    GestureDetector(
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const ProfilePage()),
                       ),
-                      child: const CircleAvatar(
-                        radius: 17,
-                        backgroundColor: Colors.white24,
-                        backgroundImage: NetworkImage(_kAvatarUrl),
+                      child: Container(
+                        padding: const EdgeInsets.all(1.5),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: _kAccentGold.withValues(alpha: 0.8),
+                            width: 1.5,
+                          ),
+                        ),
+                        child: const CircleAvatar(
+                          radius: 17,
+                          backgroundColor: Colors.white24,
+                          backgroundImage: NetworkImage(_kAvatarUrl),
+                        ),
                       ),
                     ),
                   ],

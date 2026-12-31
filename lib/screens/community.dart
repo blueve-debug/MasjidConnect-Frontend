@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../models/post_model.dart';
 import '../providers/auth_provider.dart';
 import '../providers/community_provider.dart';
+import '../providers/donation_provider.dart';
 import '../providers/feed_provider.dart';
 import '../services/share.dart';
 import '../widgets.dart';
 import 'campaign.dart';
+import 'profile.dart';
 
 const Color _kBrandGreen = Color(0xFF0E6B3A);
 const Color _kBrandDark = Color(0xFF084B28);
@@ -311,19 +314,25 @@ class _CommunityPageState extends State<CommunityPage> {
                       ],
                     ),
                     const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.all(1.5),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: _kAccentGold.withValues(alpha: 0.8),
-                          width: 1.5,
-                        ),
+                    GestureDetector(
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const ProfilePage()),
                       ),
-                      child: const CircleAvatar(
-                        radius: 17,
-                        backgroundColor: Colors.white24,
-                        backgroundImage: NetworkImage(_profileAvatar),
+                      child: Container(
+                        padding: const EdgeInsets.all(1.5),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: _kAccentGold.withValues(alpha: 0.8),
+                            width: 1.5,
+                          ),
+                        ),
+                        child: const CircleAvatar(
+                          radius: 17,
+                          backgroundColor: Colors.white24,
+                          backgroundImage: NetworkImage(_profileAvatar),
+                        ),
                       ),
                     ),
                   ],
@@ -379,48 +388,49 @@ class _CommunityPageState extends State<CommunityPage> {
             ),
           ),
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
-              children: [
-                if (filtered.isEmpty)
-                  _ReferenceCampaignCard(
-                    masjid: 'Masjid Noorani',
-                    city: _city,
-                    time: '2h ago',
-                    title: 'New Carpets for Our Masjid',
-                    body:
-                        'Our Masjid needs new carpets for the prayer hall.\nLet\'s come together and support this noble cause. 🤲',
-                    avatarUrl: _masjidAvatar,
-                    bannerUrl: _hallPhoto,
-                    requiredAmt: 100000,
-                    collectedAmt: 68500,
-                    supportersCount: 124,
-                    supporters: _supporters,
-                    likes: 256,
-                    comments: 48,
-                  )
-                else
-                  for (final p in filtered)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: _ReferenceCampaignCard(
-                        key: ValueKey(p.id),
-                        masjid: p.masjid,
-                        city: p.city.contains(',') ? p.city : '${p.city}, UP',
-                        time: p.time,
-                        title: p.title,
-                        body: p.body,
-                        avatarUrl: p.avatarUrl ?? _masjidAvatar,
-                        bannerUrl: p.imageUrl ?? _hallPhoto,
-                        requiredAmt: p.required > 0 ? p.required : 100000,
-                        collectedAmt: p.collected > 0 ? p.collected : 68500,
-                        supportersCount: 124,
-                        supporters: _supporters,
-                        likes: p.likes,
-                        comments: p.comments,
-                      ),
+            child: RefreshIndicator(
+              onRefresh: () async {
+                await Future.wait([
+                  fp.loadFeed(),
+                  context.read<CommunityProvider>().loadAll(city: _city),
+                ]);
+              },
+              child: fp.loading && filtered.isEmpty
+                  ? const Center(child: CircularProgressIndicator())
+                  : ListView(
+                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+                      children: [
+                        if (filtered.isEmpty)
+                          const Padding(
+                            padding: EdgeInsets.all(40),
+                            child: Center(
+                              child: Text('No posts or campaigns found'),
+                            ),
+                          )
+                        else
+                          for (final p in filtered)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: _ReferenceCampaignCard(
+                                key: ValueKey(p.id),
+                                post: p,
+                                masjid: p.masjid,
+                                city: p.city.isNotEmpty ? p.city : _city,
+                                time: p.time,
+                                title: p.title,
+                                body: p.body,
+                                avatarUrl: p.avatarUrl ?? _masjidAvatar,
+                                bannerUrl: p.imageUrl ?? _hallPhoto,
+                                requiredAmt: p.required,
+                                collectedAmt: p.collected,
+                                supportersCount: p.supporters,
+                                supporters: _supporters,
+                                likes: p.likes,
+                                comments: p.comments,
+                              ),
+                            ),
+                      ],
                     ),
-              ],
             ),
           ),
         ],
@@ -443,6 +453,7 @@ class _Supporter {
 }
 
 class _ReferenceCampaignCard extends StatefulWidget {
+  final PostModel post;
   final String masjid;
   final String city;
   final String time;
@@ -459,6 +470,7 @@ class _ReferenceCampaignCard extends StatefulWidget {
 
   const _ReferenceCampaignCard({
     super.key,
+    required this.post,
     required this.masjid,
     required this.city,
     required this.time,
@@ -545,12 +557,27 @@ class _ReferenceCampaignCardState extends State<_ReferenceCampaignCard> {
               PrimaryButton(
                 'Support Now',
                 icon: Icons.favorite_border,
-                onTap: () {
+                onTap: () async {
                   final amt = ctrl.text.trim().isNotEmpty
                       ? int.tryParse(ctrl.text.trim())
                       : selected;
                   if (amt == null || amt <= 0) return;
                   Navigator.pop(ctx);
+                  if (widget.post.masjidId != null) {
+                    final dp = context.read<DonationProvider>();
+                    final res = await dp.donate(
+                      masjidId: widget.post.masjidId!,
+                      amount: amt,
+                      category: widget.post.campaign ? 'CAMPAIGN' : 'GENERAL',
+                      campaignId: widget.post.campaign ? widget.post.id : null,
+                      purpose: widget.title,
+                    );
+                    if (!mounted) return;
+                    if (res == null) {
+                      toast(context, dp.error ?? 'Could not process support');
+                      return;
+                    }
+                  }
                   setState(() {
                     _collected += amt;
                     _supportersCount++;
@@ -593,10 +620,18 @@ class _ReferenceCampaignCardState extends State<_ReferenceCampaignCard> {
             ),
             IconButton(
               icon: const Icon(Icons.send, color: _kBrandGreen),
-              onPressed: () {
-                if (c.text.trim().isEmpty) return;
+              onPressed: () async {
+                final text = c.text.trim();
+                if (text.isEmpty) return;
                 Navigator.pop(ctx);
-                setState(() => _comments++);
+                final res = await context.read<FeedProvider>().addComment(
+                  widget.post.id,
+                  text,
+                );
+                if (!mounted) return;
+                if (res != null) {
+                  setState(() => _comments++);
+                }
               },
             ),
           ],
@@ -1040,10 +1075,15 @@ class _ReferenceCampaignCardState extends State<_ReferenceCampaignCard> {
               Expanded(
                 child: InkWell(
                   borderRadius: BorderRadius.circular(8),
-                  onTap: () => setState(() {
-                    _liked = !_liked;
-                    _likes += _liked ? 1 : -1;
-                  }),
+                  onTap: () async {
+                    await context.read<FeedProvider>().toggleLike(widget.post);
+                    if (mounted) {
+                      setState(() {
+                        _liked = widget.post.liked;
+                        _likes = widget.post.likes;
+                      });
+                    }
+                  },
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 6),
                     child: Row(

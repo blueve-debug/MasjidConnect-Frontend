@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../models/learning_model.dart';
 import '../providers/learning_provider.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -244,19 +245,30 @@ class _LearnPageState extends State<LearnPage> {
                   ),
                 ],
                 if (_t == 1)
-                  _list([
-                    'Islamic Basics (Aqeeda, Salah)',
-                    'Seerah (Life of Prophet ﷺ)',
-                    'Hadith (Selected)',
-                    'Fiqh (Daily Guidance)',
-                  ], Icons.school),
+                  _dynamicContentList(
+                    context,
+                    context.watch<LearningProvider>().contents.where(
+                      (c) =>
+                          c.type == 'COURSE' ||
+                          c.type == 'QURAN' ||
+                          c.type == 'VIDEO' ||
+                          c.type == 'BAYAN',
+                    ).toList(),
+                    Icons.school,
+                    emptyLabel: 'No courses available yet',
+                  ),
                 if (_t == 2)
-                  _list([
-                    'Noorani Qaida',
-                    'Stories of Prophets',
-                    'Kids Duas',
-                    'Islamic Quiz',
-                  ], Icons.child_care),
+                  _dynamicContentList(
+                    context,
+                    context.watch<LearningProvider>().contents.where(
+                      (c) =>
+                          c.type == 'KIDS' ||
+                          c.type == 'HISTORY' ||
+                          c.type == 'VIDEO',
+                    ).toList(),
+                    Icons.child_care,
+                    emptyLabel: 'Kids & history content coming soon',
+                  ),
                 if (_t == 3)
                   _list(
                     [
@@ -270,12 +282,17 @@ class _LearnPageState extends State<LearnPage> {
                     onItem: (i) => _push(DuaPage(initial: i)),
                   ),
                 if (_t == 4)
-                  _list([
-                    'Tafseer Library',
-                    'Hadith Collections',
-                    'Islamic Books (PDF)',
-                    'Audio Lectures',
-                  ], Icons.local_library),
+                  _dynamicContentList(
+                    context,
+                    context.watch<LearningProvider>().contents.where(
+                      (c) =>
+                          c.type == 'BOOK' ||
+                          c.type == 'ARTICLE' ||
+                          c.type == 'HISTORY',
+                    ).toList(),
+                    Icons.local_library,
+                    emptyLabel: 'No library items yet',
+                  ),
                 const SizedBox(height: 16),
                 const SectionTitle(Icons.videocam, 'Live & Online Classes'),
                 Container(
@@ -431,6 +448,122 @@ class _LearnPageState extends State<LearnPage> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _dynamicContentList(
+    BuildContext context,
+    List<ContentModel> items,
+    IconData icon, {
+    required String emptyLabel,
+  }) {
+    if (items.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: const Color(0xFFE0EAE4)),
+        ),
+        child: Center(child: Text(emptyLabel)),
+      );
+    }
+    return Column(
+      children: [
+        for (final c in items)
+          Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFFE0EAE4)),
+            ),
+            child: ListTile(
+              leading: Icon(icon, color: _kBrandGreen),
+              title: Text(
+                c.title,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              subtitle: c.summary.isNotEmpty
+                  ? Text(
+                      c.summary,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12),
+                    )
+                  : null,
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => _openContent(context, c),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _openContent(BuildContext context, ContentModel c) async {
+    final lp = context.read<LearningProvider>();
+    ContentModel detail = c;
+    try {
+      detail = await lp.fetchContentDetail(c.id);
+    } catch (_) {}
+    if (!context.mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.65,
+        maxChildSize: 0.9,
+        builder: (_, ctrl) => ListView(
+          controller: ctrl,
+          padding: const EdgeInsets.all(18),
+          children: [
+            Text(
+              detail.title,
+              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 6),
+            if (detail.summary.isNotEmpty)
+              Text(
+                detail.summary,
+                style: const TextStyle(color: Colors.black54),
+              ),
+            if (detail.body != null && detail.body!.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(detail.body!, style: const TextStyle(height: 1.5)),
+            ],
+            if (detail.lessons.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              const Text(
+                'Lessons',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 8),
+              for (final l in detail.lessons)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    l.completed ? Icons.check_circle : Icons.play_circle,
+                    color: _kBrandGreen,
+                  ),
+                  title: Text(l.title),
+                  trailing: TextButton(
+                    onPressed: () async {
+                      final ok = await lp.completeLesson(l.id);
+                      if (!ctx.mounted) return;
+                      if (ok) toast(context, '${l.title} marked complete');
+                    },
+                    child: const Text('Complete'),
+                  ),
+                ),
+            ],
+          ],
+        ),
       ),
     );
   }

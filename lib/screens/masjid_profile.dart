@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import '../data.dart';
 import '../models/masjid_model.dart';
 import '../providers/feed_provider.dart';
 import '../providers/masjid_provider.dart';
@@ -129,7 +128,7 @@ class _MasjidProfilePageState extends State<MasjidProfilePage> {
                         onTap: () => Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (_) => const GalleryPage(),
+                            builder: (_) => GalleryPage(photos: m.photos),
                           ),
                         ),
                         child: Container(
@@ -510,10 +509,29 @@ class _MasjidProfilePageState extends State<MasjidProfilePage> {
                       if (_tab == 0) _about(),
                       if (_tab == 1)
                         _people(
-                          committee,
+                          [
+                            if (m.phone != null && m.phone!.isNotEmpty)
+                              MasjidPerson('Masjid Office', m.phone!),
+                            MasjidPerson(
+                              'Verified Committee',
+                              '${m.committee} Active Members',
+                            ),
+                          ],
                           'Committee (${m.committee} Members)',
                         ),
-                      if (_tab == 2) _people(staff, 'Imam & Religious Staff'),
+                      if (_tab == 2)
+                        _people(
+                          [
+                            if (m.imamName != null && m.imamName!.isNotEmpty)
+                              MasjidPerson(m.imamName!, 'Imam (Khateeb)')
+                            else
+                              const MasjidPerson(
+                                'Masjid Imam',
+                                'Imam & Khateeb',
+                              ),
+                          ],
+                          'Imam & Religious Staff',
+                        ),
                       if (_tab == 3) _updates(),
                       if (_tab == 4) _location(),
                       const SizedBox(height: 24),
@@ -552,6 +570,15 @@ class _MasjidProfilePageState extends State<MasjidProfilePage> {
       ],
     ),
   );
+
+  int _nextPrayerIndex(List<PrayerTimeItem> pts) {
+    final now = TimeOfDay.now();
+    final n = now.hour * 60 + now.minute;
+    for (int i = 0; i < pts.length; i++) {
+      if (pts[i].h * 60 + pts[i].m > n) return i;
+    }
+    return 0;
+  }
 
   Widget _about() => Column(
     children: [
@@ -594,7 +621,10 @@ class _MasjidProfilePageState extends State<MasjidProfilePage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const SectionTitle(Icons.access_time, 'Prayer Timings'),
-            PrayerRow(selected: nextPrayerIndex()),
+            PrayerRow(
+              selected: _nextPrayerIndex(m.prayerTimes),
+              items: m.prayerTimes,
+            ),
             const SizedBox(height: 10),
             Container(
               padding: const EdgeInsets.all(10),
@@ -649,7 +679,7 @@ class _MasjidProfilePageState extends State<MasjidProfilePage> {
             'Gallery',
             onTap: () => Navigator.push(
               context,
-              MaterialPageRoute(builder: (_) => const GalleryPage()),
+              MaterialPageRoute(builder: (_) => GalleryPage(photos: m.photos)),
             ),
           ),
           IconTile(
@@ -960,7 +990,7 @@ class _MasjidProfilePageState extends State<MasjidProfilePage> {
     ),
   );
 
-  Widget _people(List<Person> list, String title) => Container(
+  Widget _people(List<MasjidPerson> list, String title) => Container(
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
       color: Colors.white,

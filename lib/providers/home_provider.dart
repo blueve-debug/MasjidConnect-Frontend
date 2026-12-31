@@ -5,6 +5,7 @@ import '../models/post_model.dart';
 import '../models/user_model.dart';
 import '../services/home_service.dart';
 import '../services/masjid_service.dart';
+import '../services/prayer_notification_service.dart';
 
 class HomeProvider extends ChangeNotifier {
   final HomeService _homeService = HomeService();
@@ -69,6 +70,10 @@ class HomeProvider extends ChangeNotifier {
           );
         } catch (_) {}
       }
+      await PrayerNotificationService.instance.scheduleDailyPrayerNotifications(
+        _prayerTimes,
+        masjidName: primaryMasjid?.name,
+      );
     } catch (e) {
       _error = e.toString();
     } finally {

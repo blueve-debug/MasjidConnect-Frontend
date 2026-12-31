@@ -4,11 +4,11 @@ import '../models/masjid_model.dart';
 import '../providers/auth_provider.dart';
 import '../providers/donation_provider.dart';
 import '../providers/home_provider.dart';
+import '../providers/learning_provider.dart';
 import '../providers/masjid_provider.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'auth.dart';
-import 'admin.dart';
 import 'donate.dart';
 import 'learn.dart';
 import 'extras.dart';
@@ -23,10 +23,20 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<DonationProvider>().loadMyHistory();
-      context.read<AuthProvider>().loadFollowing();
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadProfile());
+  }
+
+  Future<void> _loadProfile() async {
+    final auth = context.read<AuthProvider>();
+    final dp = context.read<DonationProvider>();
+    final lp = context.read<LearningProvider>();
+    await Future.wait([
+      auth.refreshProfile(),
+      dp.loadMyHistory(),
+      auth.loadFollowing(),
+      auth.loadSavedPosts(),
+      lp.loadAll(),
+    ]);
   }
 
   void _push(Widget w) => Navigator.push(
@@ -128,6 +138,7 @@ class _ProfilePageState extends State<ProfilePage> {
     final dp = context.watch<DonationProvider>();
     final mp = context.watch<MasjidProvider>();
     final hp = context.watch<HomeProvider>();
+    final lp = context.watch<LearningProvider>();
     final user = auth.user;
     final name = user?.name ?? 'Guest User';
     final phone = user?.phone ?? '';
@@ -196,8 +207,10 @@ class _ProfilePageState extends State<ProfilePage> {
             ),
           ),
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.all(14),
+            child: RefreshIndicator(
+              onRefresh: _loadProfile,
+              child: ListView(
+                padding: const EdgeInsets.all(14),
               children: [
                 AppCard(
                   child: Row(
@@ -258,8 +271,8 @@ class _ProfilePageState extends State<ProfilePage> {
                       'My\nDonations',
                     ),
                     _stat(Icons.autorenew, '$auto', 'Monthly\nAutoPay'),
-                    _stat(Icons.menu_book, '3', 'Enrolled\nCourses'),
-                    _stat(Icons.bookmark_border, '5', 'Saved\nMasjids'),
+                    _stat(Icons.menu_book, '${lp.contents.length}', 'Learning\nCourses'),
+                    _stat(Icons.bookmark_border, '${auth.savedPosts.length}', 'Saved\nPosts'),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -406,12 +419,6 @@ class _ProfilePageState extends State<ProfilePage> {
                   _language,
                 ),
                 _menu(
-                  Icons.dashboard,
-                  'Masjid Admin Dashboard',
-                  'Manage your masjid funds & announcements',
-                  () => _push(const AdminDashboard()),
-                ),
-                _menu(
                   Icons.headset_mic,
                   'Help & Support',
                   'FAQs, contact us and raise a request',
@@ -437,6 +444,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   );
                 }, red: true),
               ],
+            ),
             ),
           ),
         ],

@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'core/app_strings.dart';
 import 'core/session_store.dart';
-import 'providers/admin_provider.dart';
+import 'services/prayer_notification_service.dart';
 import 'providers/auth_provider.dart';
 import 'providers/community_provider.dart';
 import 'providers/donation_provider.dart';
@@ -19,6 +20,7 @@ import 'theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await SessionStore.instance.init();
+  await PrayerNotificationService.instance.init();
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
@@ -42,12 +44,19 @@ class MasjidConnectApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => FeedProvider()),
         ChangeNotifierProvider(create: (_) => CommunityProvider()),
         ChangeNotifierProvider(create: (_) => LearningProvider()),
-        ChangeNotifierProvider(create: (_) => AdminProvider()),
       ],
-      child: MaterialApp(
-        title: 'MasjidConnect',
-        debugShowCheckedModeBanner: false,
-        navigatorKey: rootNavigatorKey,
+      child: AnimatedBuilder(
+        animation: SessionStore.instance,
+        builder: (context, _) => MaterialApp(
+          title: 'MasjidConnect',
+          debugShowCheckedModeBanner: false,
+          navigatorKey: rootNavigatorKey,
+          builder: (ctx, child) => Directionality(
+            textDirection: AppStrings.isRtl(SessionStore.instance.language)
+                ? TextDirection.rtl
+                : TextDirection.ltr,
+            child: child ?? const SizedBox.shrink(),
+          ),
         theme: ThemeData(
           useMaterial3: true,
           colorScheme: ColorScheme.fromSeed(seedColor: kGreen, primary: kGreen),
@@ -82,6 +91,7 @@ class MasjidConnectApp extends StatelessWidget {
         ),
         onGenerateRoute: onGenerateRoute,
         onGenerateInitialRoutes: onGenerateInitialRoutes,
+      ),
       ),
     );
   }

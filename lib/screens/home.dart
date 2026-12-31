@@ -9,13 +9,12 @@ import '../providers/home_provider.dart';
 import '../providers/masjid_provider.dart';
 import '../theme.dart';
 import '../widgets.dart';
-import 'masjids.dart';
 import 'masjid_profile.dart';
 import 'donate.dart';
 import 'community.dart';
-import 'more.dart';
 import 'learn.dart';
 import 'madrasas.dart';
+import 'marketplace.dart';
 import 'profile.dart';
 
 const kImgHero =
@@ -210,9 +209,13 @@ class _HomePageState extends State<HomePage> {
               onPageChanged: (i) => setState(() => _banner = i),
               children: [
                 _promo(
-                  kImgHero,
-                  'Connect with\nYour Masjid',
-                  'Find • Support • Participate',
+                  home.primaryMasjid?.coverUrl ??
+                      home.primaryMasjid?.imageUrl ??
+                      kImgHero,
+                  home.primaryMasjid?.name ?? 'Connect with\nYour Masjid',
+                  home.primaryMasjid != null
+                      ? '${home.primaryMasjid!.area}, ${home.primaryMasjid!.city}'
+                      : 'Find • Support • Participate',
                   'Explore Masjids',
                   () => widget.onTab(1),
                 ),
@@ -370,7 +373,7 @@ class _HomePageState extends State<HomePage> {
                             Icons.storefront,
                             'Marketplace\n(Halal)',
                             const Color(0xFFE07A22),
-                            () => toast(context, 'Marketplace coming soon'),
+                            () => _push(const MarketplacePage()),
                           ),
                         ],
                       ),

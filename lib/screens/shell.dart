@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../core/app_strings.dart';
 import '../models/masjid_model.dart';
 import '../providers/auth_provider.dart';
 import '../providers/home_provider.dart';
@@ -85,18 +86,18 @@ class ShellState extends State<Shell> {
             padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
             child: Row(
               children: [
-                _item(0, Icons.home_outlined, Icons.home_rounded, 'Home'),
+                _item(0, Icons.home_outlined, Icons.home_rounded, AppStrings.of(context, 'home')),
                 _item(
                   1,
                   Icons.mosque_outlined,
                   Icons.mosque_rounded,
-                  'Masjids',
+                  AppStrings.of(context, 'masjids'),
                 ),
                 _item(
                   2,
                   Icons.favorite_border_rounded,
                   Icons.favorite_rounded,
-                  'Donate',
+                  AppStrings.of(context, 'donate'),
                 ),
                 _item(
                   3,

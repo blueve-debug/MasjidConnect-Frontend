@@ -53,6 +53,14 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  Future<void> refreshProfile() async {
+    if (!_session.isLoggedIn) return;
+    try {
+      final me = await _userService.getMe();
+      await _session.updateUser(me);
+    } catch (_) {}
+  }
+
   Future<bool> login(String phone, String password) async {
     _loading = true;
     _error = null;

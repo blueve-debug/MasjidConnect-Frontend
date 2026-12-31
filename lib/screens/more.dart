@@ -5,12 +5,12 @@ import '../providers/home_provider.dart';
 import '../providers/masjid_provider.dart';
 import '../widgets.dart';
 import 'community.dart';
-import 'admin.dart';
 import 'shell.dart';
 import 'extras.dart';
 import 'masjid_profile.dart';
 import 'learn.dart';
 import 'madrasas.dart';
+import 'marketplace.dart';
 import 'profile.dart';
 
 class MorePage extends StatelessWidget {
@@ -106,7 +106,7 @@ class MorePage extends StatelessWidget {
         Icons.storefront,
         'Marketplace',
         'Halal products & services',
-        () => toast(context, 'Coming soon'),
+        () => push(const MarketplacePage()),
       ),
       (
         Icons.work_outline,
@@ -361,12 +361,6 @@ class MorePage extends StatelessWidget {
                         Icons.verified_user,
                         'Verify Masjid / Add Masjid',
                         () => push(const AddMasjidPage()),
-                      ),
-                      const Divider(height: 1, indent: 54),
-                      _row(
-                        Icons.dashboard,
-                        'Masjid Admin Dashboard',
-                        () => push(const AdminDashboard()),
                       ),
                       const Divider(height: 1, indent: 54),
                       _row(

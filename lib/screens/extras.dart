@@ -1,17 +1,58 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import '../data.dart';
+import '../core/api_client.dart';
+import '../core/app_strings.dart';
+import '../core/session_store.dart';
 import '../models/donation_model.dart';
 import '../models/masjid_model.dart';
 import '../providers/auth_provider.dart';
 import '../providers/donation_provider.dart';
 import '../providers/home_provider.dart';
 import '../providers/masjid_provider.dart';
+import '../services/prayer_notification_service.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'home.dart';
 import 'masjid_profile.dart';
+
+class _DuaItem {
+  final String title, arabic, translit, meaning;
+  const _DuaItem(this.title, this.arabic, this.translit, this.meaning);
+}
+
+const _duas = [
+  _DuaItem(
+    'Morning Duas',
+    'أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ وَالْحَمْدُ لِلَّهِ',
+    'Asbahna wa asbahal-mulku lillah, walhamdu lillah',
+    'We have reached the morning and the dominion belongs to Allah; all praise is for Allah.',
+  ),
+  _DuaItem(
+    'Evening Duas',
+    'أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ وَالْحَمْدُ لِلَّهِ',
+    'Amsayna wa amsal-mulku lillah, walhamdu lillah',
+    'We have reached the evening and the dominion belongs to Allah; all praise is for Allah.',
+  ),
+  _DuaItem(
+    'Before Eating',
+    'بِسْمِ اللهِ وَعَلَى بَرَكَةِ اللهِ',
+    "Bismillahi wa 'ala barakatillah",
+    'In the name of Allah and with the blessings of Allah.',
+  ),
+  _DuaItem(
+    'Travel Dua',
+    'سُبْحَانَ الَّذِي سَخَّرَ لَنَا هَذَا وَمَا كُنَّا لَهُ مُقْرِنِينَ وَإِنَّا إِلَى رَبِّنَا لَمُنقَلِبُونَ',
+    "Subhanal-ladhi sakhkhara lana hadha wa ma kunna lahu muqrinin, wa inna ila rabbina lamunqalibun",
+    'Glory to Him who has subjected this to us, and we could not have done it ourselves; to our Lord we shall return.',
+  ),
+  _DuaItem(
+    'Before Sleeping',
+    'بِاسْمِكَ اللَّهُمَّ أَمُوتُ وَأَحْيَا',
+    'Bismika Allahumma amutu wa ahya',
+    'In Your name, O Allah, I die and I live.',
+  ),
+];
 
 const Color _kBrandGreen = Color(0xFF0E6B3A);
 const Color _kBrandDark = Color(0xFF084B28);
@@ -194,237 +235,75 @@ class PrayerTimingsPage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: _kSoftMint,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFFC5DFD0)),
-            ),
-            child: const Row(
-              children: [
-                Icon(Icons.notifications_none, color: _kBrandGreen, size: 19),
-                SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Isha timing will be 7:15 PM from 25 Nov (Winter Timing).',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
+          StatefulBuilder(
+            builder: (ctx, setLocal) {
+              final notif = PrayerNotificationService.instance;
+              return _polishedCard(
+                color: _kSoftMint,
+                border: Border.all(color: const Color(0xFFC5DFD0)),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.notifications_active,
+                          color: _kBrandGreen,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text(
+                            '5-Time Namaz Adhan Alerts (Allahu Akbar)',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        Switch(
+                          value: notif.enabled,
+                          activeThumbColor: _kBrandGreen,
+                          onChanged: (v) async {
+                            await notif.setEnabled(
+                              v,
+                              prayerTimes: prayers,
+                              masjidName: home.primaryMasjid?.name,
+                            );
+                            setLocal(() {});
+                            if (ctx.mounted) {
+                              toast(
+                                ctx,
+                                v
+                                    ? '5 daily Namaz Adhan alerts scheduled'
+                                    : 'Adhan alerts paused',
+                              );
+                            }
+                          },
+                        ),
+                      ],
                     ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ───────────── Subscribers ─────────────
-class SubscribersPage extends StatefulWidget {
-  const SubscribersPage({super.key});
-  @override
-  State<SubscribersPage> createState() => _SubscribersPageState();
-}
-
-class _SubscribersPageState extends State<SubscribersPage> {
-  String _q = '';
-  @override
-  Widget build(BuildContext context) {
-    final list = subscribers
-        .where((s) => s.name.toLowerCase().contains(_q.toLowerCase()))
-        .toList();
-    final total = list.fold<int>(0, (a, b) => a + b.amount);
-    return Scaffold(
-      backgroundColor: _kSurfaceBg,
-      appBar: const GreenHeader(
-        title: 'Monthly Subscribers',
-        subtitle: 'AutoPay supporters',
-        back: true,
-      ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
-            child: TextField(
-              onChanged: (v) => setState(() => _q = v),
-              decoration: _polishedInput(
-                'Search subscriber',
-                icon: Icons.search,
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: _polishedCard(
-              color: _kSoftMint,
-              border: Border.all(color: const Color(0xFFC5DFD0)),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(
-                      Icons.event_repeat,
-                      color: _kBrandGreen,
-                      size: 24,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      '${list.length} subscribers',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 14.5,
+                    const SizedBox(height: 6),
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        await notif.testAdhanNotification(
+                          masjidName: home.primaryMasjid?.name,
+                        );
+                        if (ctx.mounted) {
+                          toast(ctx, 'Allahu Akbar Adhan alert triggered!');
+                        }
+                      },
+                      icon: const Icon(Icons.volume_up, size: 16),
+                      label: const Text('Test Allahu Akbar Notification'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: _kBrandGreen,
+                        side: const BorderSide(color: _kBrandGreen),
                       ),
                     ),
-                  ),
-                  Text(
-                    '${inr(total)} / month',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w900,
-                      color: _kBrandGreen,
-                      fontSize: 15,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Expanded(
-            child: list.isEmpty
-                ? const Center(child: Text('No subscriber found'))
-                : ListView(
-                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
-                    children: [
-                      for (final s in list)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 9),
-                          child: _polishedCard(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 6,
-                            ),
-                            child: ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: PersonAvatar(s.name, size: 44),
-                              title: Text(
-                                s.name,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              subtitle: Text(
-                                'Since ${s.since}',
-                                style: const TextStyle(fontSize: 12),
-                              ),
-                              trailing: Text(
-                                '${inr(s.amount)}/mo',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  color: _kBrandGreen,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ───────────── All Donors ─────────────
-class DonorsPage extends StatefulWidget {
-  const DonorsPage({super.key});
-  @override
-  State<DonorsPage> createState() => _DonorsPageState();
-}
-
-class _DonorsPageState extends State<DonorsPage> {
-  int _f = 0;
-  static const _types = [
-    'All',
-    'Chanda',
-    'Zakat',
-    'Sadaqah',
-    'Monthly Support',
-  ];
-  @override
-  Widget build(BuildContext context) {
-    final list = allDonations
-        .where((d) => _f == 0 || d.type == _types[_f])
-        .toList();
-    return Scaffold(
-      backgroundColor: _kSurfaceBg,
-      appBar: const GreenHeader(
-        title: 'Donors List',
-        subtitle: 'All donations received',
-        back: true,
-      ),
-      body: Column(
-        children: [
-          const SizedBox(height: 12),
-          FilterChips(_types, _f, (i) => setState(() => _f = i)),
-          const SizedBox(height: 8),
-          Expanded(
-            child: list.isEmpty
-                ? const Center(child: Text('No donations'))
-                : ListView(
-                    padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
-                    children: [
-                      for (final d in list)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 9),
-                          child: _polishedCard(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 6,
-                            ),
-                            child: ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: PersonAvatar(d.name, size: 44),
-                              title: Row(
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      d.name,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Pill(d.type),
-                                ],
-                              ),
-                              subtitle: Text(
-                                d.when,
-                                style: const TextStyle(fontSize: 12),
-                              ),
-                              trailing: Text(
-                                inr(d.amount),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w900,
-                                  color: _kBrandGreen,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
+                  ],
+                ),
+              );
+            },
           ),
         ],
       ),
@@ -863,19 +742,94 @@ class _SettingsPageState extends State<SettingsPage> {
     ['Class Reminders', 'Live Quran class alerts'],
     ['Donation Campaign Updates', 'Progress of campaigns you support'],
   ];
+
   @override
   Widget build(BuildContext context) {
+    final auth = context.watch<AuthProvider>();
+    final home = context.watch<HomeProvider>();
+    final notif = PrayerNotificationService.instance;
     return Scaffold(
       backgroundColor: _kSurfaceBg,
-      appBar: const GreenHeader(
-        title: 'Settings',
-        subtitle: 'Notifications & preferences',
+      appBar: GreenHeader(
+        title: AppStrings.of(context, 'settings'),
+        subtitle: AppStrings.of(context, 'notif_prefs'),
         back: true,
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
         children: [
-          const SectionTitle(Icons.notifications_none, 'Notifications'),
+          SectionTitle(Icons.language, AppStrings.of(context, 'select_language')),
+          _polishedCard(
+            child: Column(
+              children: [
+                for (final lang in AppStrings.supportedLanguages)
+                  RadioListTile<String>(
+                    value: lang,
+                    groupValue: auth.language,
+                    activeColor: _kBrandGreen,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      lang,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    onChanged: (v) async {
+                      if (v == null) return;
+                      await auth.setLanguage(v);
+                      if (context.mounted) {
+                        toast(context, '${AppStrings.tr('language', v)}: $v');
+                      }
+                    },
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          SectionTitle(Icons.notifications_active, AppStrings.of(context, 'adhan_alerts')),
+          _polishedCard(
+            color: _kSoftMint,
+            border: Border.all(color: const Color(0xFFC5DFD0)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  activeTrackColor: _kBrandGreen,
+                  thumbColor: WidgetStateProperty.all(Colors.white),
+                  title: Text(
+                    AppStrings.of(context, 'adhan_alerts'),
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                  ),
+                  value: notif.enabled,
+                  onChanged: (v) async {
+                    await notif.setEnabled(
+                      v,
+                      prayerTimes: home.prayerTimes,
+                      masjidName: home.primaryMasjid?.name,
+                    );
+                    setState(() {});
+                  },
+                ),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    await notif.testAdhanNotification(
+                      masjidName: home.primaryMasjid?.name,
+                    );
+                    if (context.mounted) {
+                      toast(context, 'Allahu Akbar Adhan alert triggered!');
+                    }
+                  },
+                  icon: const Icon(Icons.volume_up, size: 16),
+                  label: Text(AppStrings.of(context, 'test_adhan')),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: _kBrandGreen,
+                    side: const BorderSide(color: _kBrandGreen),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          SectionTitle(Icons.notifications_none, AppStrings.of(context, 'notifications')),
           for (int i = 0; i < _items.length; i++)
             Padding(
               padding: const EdgeInsets.only(bottom: 9),
@@ -985,7 +939,7 @@ class HelpSupportPage extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           PrimaryButton(
-            'Raise a Request',
+            AppStrings.of(context, 'raise_request'),
             icon: Icons.support_agent,
             onTap: () {
               final c = TextEditingController();
@@ -995,31 +949,48 @@ class HelpSupportPage extends StatelessWidget {
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(20),
                   ),
-                  title: const Text('Raise a Request'),
+                  title: Text(AppStrings.of(context, 'raise_request')),
                   content: TextField(
                     controller: c,
                     maxLines: 4,
-                    decoration: _polishedInput('Describe your issue...'),
+                    decoration: _polishedInput(
+                      AppStrings.of(context, 'describe_issue'),
+                    ),
                   ),
                   actions: [
                     TextButton(
                       onPressed: () => Navigator.pop(ctx),
-                      child: const Text('Cancel'),
+                      child: Text(AppStrings.of(context, 'cancel')),
                     ),
                     ElevatedButton(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: _kBrandGreen,
                         foregroundColor: Colors.white,
                       ),
-                      onPressed: () {
-                        if (c.text.trim().isEmpty) return;
+                      onPressed: () async {
+                        final msg = c.text.trim();
+                        if (msg.isEmpty) return;
                         Navigator.pop(ctx);
-                        toast(
-                          context,
-                          'Request submitted. We will contact you soon.',
-                        );
+                        try {
+                          final uid = SessionStore.instance.user?.id ?? 1;
+                          await ApiClient.instance.post(
+                            '/app/reports',
+                            body: {
+                              'targetType': 'USER',
+                              'targetId': uid,
+                              'reason': '[SUPPORT] $msg',
+                            },
+                          );
+                          if (context.mounted) {
+                            toast(context, AppStrings.of(context, 'request_sent'));
+                          }
+                        } catch (e) {
+                          if (context.mounted) {
+                            toast(context, e.toString());
+                          }
+                        }
                       },
-                      child: const Text('Submit'),
+                      child: Text(AppStrings.of(context, 'submit')),
                     ),
                   ],
                 ),
@@ -1034,17 +1005,11 @@ class HelpSupportPage extends StatelessWidget {
 
 // ───────────── Gallery ─────────────
 class GalleryPage extends StatelessWidget {
-  const GalleryPage({super.key});
+  final List<MasjidPhotoModel> photos;
+  const GalleryPage({super.key, this.photos = const []});
   @override
   Widget build(BuildContext context) {
-    const imgs = [
-      kMasjidImg1,
-      kMasjidImg2,
-      kMasjidImg3,
-      kMasjidImg4,
-      kImgQuran,
-      kImgCommunity,
-    ];
+    final imgs = photos.map((p) => p.url).where((u) => u.isNotEmpty).toList();
     return Scaffold(
       backgroundColor: _kSurfaceBg,
       appBar: const GreenHeader(
@@ -1052,7 +1017,9 @@ class GalleryPage extends StatelessWidget {
         subtitle: 'Masjid photos',
         back: true,
       ),
-      body: GridView.builder(
+      body: imgs.isEmpty
+          ? const Center(child: Text('No photos uploaded yet'))
+          : GridView.builder(
         padding: const EdgeInsets.all(14),
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: 2,
@@ -1251,7 +1218,7 @@ class _DuaPageState extends State<DuaPage> {
   late int _i = widget.initial;
   @override
   Widget build(BuildContext context) {
-    final d = duas[_i];
+    final d = _duas[_i];
     return Scaffold(
       backgroundColor: _kSurfaceBg,
       appBar: const GreenHeader(title: 'Daily Duas', back: true),
@@ -1259,7 +1226,7 @@ class _DuaPageState extends State<DuaPage> {
         children: [
           const SizedBox(height: 12),
           FilterChips(
-            [for (final x in duas) x.title],
+            [for (final x in _duas) x.title],
             _i,
             (i) => setState(() => _i = i),
           ),

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../data.dart';
 import '../models/masjid_model.dart';
 import '../models/post_model.dart';
 import '../providers/feed_provider.dart';
@@ -10,6 +9,9 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'campaign.dart';
 import 'donate.dart';
+
+const _kDefaultBanner =
+    'https://images.unsplash.com/photo-1584551246679-0daf3d275d0f?auto=format&fit=crop&w=900&q=80';
 
 void openPath(BuildContext c, String path) =>
     Navigator.of(c).pushNamed(path);
@@ -212,8 +214,8 @@ Widget campaignPage(PostModel p) => CampaignDetailPage(
   city: p.city,
   title: p.title,
   body: p.body,
-  bannerUrl: p.imageUrl ?? kMasjidImg1,
-  avatarUrl: p.avatarUrl ?? kMasjidImg1,
+  bannerUrl: p.imageUrl ?? _kDefaultBanner,
+  avatarUrl: p.avatarUrl ?? _kDefaultBanner,
   requiredAmt: p.required,
   collectedAmt: p.collected,
   masjidId: p.masjidId,

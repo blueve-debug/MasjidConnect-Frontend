@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../data.dart';
 import '../providers/donation_provider.dart';
+import '../providers/feed_provider.dart';
 import '../services/share.dart';
 import '../widgets.dart';
 import 'donate.dart';
@@ -39,11 +39,26 @@ class _CampaignDetailPageState extends State<CampaignDetailPage> {
   bool _following = false, _liked = false;
   final _custom = TextEditingController();
   final _votes = [2760, 1062, 428];
+  static const _pollOptions = [
+    'Donate Money',
+    'Sponsor a Carpet',
+    'Support Construction',
+  ];
   static const _icons = [
     Icons.volunteer_activism,
     Icons.layers,
     Icons.view_in_ar,
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.masjidId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        context.read<FeedProvider>().loadPolls(masjidId: widget.masjidId);
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -293,7 +308,7 @@ class _CampaignDetailPageState extends State<CampaignDetailPage> {
                 const SizedBox(height: 8),
                 Row(
                   children: [
-                    for (int i = 0; i < pollOptions.length; i++)
+                    for (int i = 0; i < _pollOptions.length; i++)
                       Expanded(
                         child: GestureDetector(
                           onTap: () => _vote(i),
@@ -318,7 +333,7 @@ class _CampaignDetailPageState extends State<CampaignDetailPage> {
                                 Icon(_icons[i], color: _g, size: 26),
                                 const SizedBox(height: 4),
                                 Text(
-                                  pollOptions[i],
+                                  _pollOptions[i],
                                   textAlign: TextAlign.center,
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
@@ -387,7 +402,7 @@ class _CampaignDetailPageState extends State<CampaignDetailPage> {
                   ),
                   child: Column(
                     children: [
-                      for (int i = 0; i < pollOptions.length; i++)
+                      for (int i = 0; i < _pollOptions.length; i++)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 10),
                           child: Row(
@@ -399,7 +414,7 @@ class _CampaignDetailPageState extends State<CampaignDetailPage> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      pollOptions[i],
+                                      _pollOptions[i],
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
